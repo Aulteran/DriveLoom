@@ -14,6 +14,7 @@ import { adminRoutes } from './admin/routes.ts';
 import { VehicleService } from './vehicles/service.ts';
 import { vehicleRoutes } from './vehicles/routes.ts';
 import { imageRoutes } from './vehicles/images.ts';
+import { avatarRoutes } from './avatars/routes.ts';
 import { FuelService } from './fuel/service.ts';
 import { fuelRoutes } from './fuel/routes.ts';
 import { ServiceService } from './service/service.ts';
@@ -84,6 +85,7 @@ export function allRoutes(ctx: AuthContext, notifier: Notifier | null = null): R
     ...adminRoutes(ctx),
     ...vehicleRoutes(vehicles),
     ...imageRoutes(ctx.db, vehicles),
+    ...avatarRoutes(ctx),
     ...vehiclePrefRoutes(ctx.db),
     ...fuelRoutes(fuel),
     ...serviceRoutes(service),

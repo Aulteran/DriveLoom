@@ -20,6 +20,7 @@ import { touchEconomyChart } from './chart.js';
 import { periodControl } from './home.js';
 import { PERIODS } from './history.js';
 import { glyph } from './glyph.js';
+import { withPhoto } from '../avatar.js';
 
 const unitText = (u) => UNIT[u] ?? u;
 const back = (href, label) => h('a', { class: 'm-back', href }, icon('back'), label);
@@ -196,7 +197,7 @@ async function membersBody(v) {
 
   const canManage = (m) => (owner && m.role !== 'owner') || (m.userId === me && m.role !== 'owner');
   const rows = items.map((m) => {
-    const inner = [h('span', { class: 'm-avatar m-avatar-sm', 'aria-hidden': 'true' }, initials(m)),
+    const inner = [withPhoto(h('span', { class: 'm-avatar m-avatar-sm', 'aria-hidden': 'true' }, initials(m)), m.userId, m.avatarVersion),
       h('span', { class: 'm-row-label' }, `${who(m)}${m.userId === me ? ' (you)' : ''}`, h('span', { class: 'm-row-sub' }, m.email)),
       h('span', { class: `m-pill${m.role === 'owner' ? '' : ' m-pill-quiet'}` }, ROLE[m.role])];
     return h('li', {}, canManage(m)

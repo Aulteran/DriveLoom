@@ -31,4 +31,4 @@ export interface VehicleInput { name?: string | null; plateRegion?: string | nul
 /** What other modules need to authorize work on a vehicle. */
 export interface VehicleAccess { id: Id; role: Role; archived: boolean; odometerUnit: DistanceUnit; currency: string }
 export type VehiclePatch = Partial<VehicleInput>;
-export interface Member { userId: Id; role: Role; grantedBy: Id | null; createdAt: string; displayName: string; email: string }
+export interface Member { userId: Id; role: Role; grantedBy: Id | null; createdAt: string; displayName: string; email: string; /** Null without a picture the caller may see (always for API keys). */ avatarVersion: string | null }

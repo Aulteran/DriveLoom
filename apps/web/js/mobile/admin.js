@@ -64,9 +64,9 @@ function users({ items }) {
   const disabled = items.filter((u) => u.status !== 'active').length;
   const list = h('ul', { class: 'm-group m-list' }, items.map((u) => {
     const li = u.id === me
-      ? staticRow({ avatar: avatar(u.displayName || u.email), label: u.displayName || u.email, sub: u.displayName ? `${u.email} · you` : 'you', trail: pill('Admin', 'accent') })
+      ? staticRow({ avatar: avatar(u.displayName || u.email, null, u), label: u.displayName || u.email, sub: u.displayName ? `${u.email} · you` : 'you', trail: pill('Admin', 'accent') })
       : row({
-        onclick: () => userSheet(u), avatar: avatar(u.displayName || u.email, u.status === 'active' ? null : 1),
+        onclick: () => userSheet(u), avatar: avatar(u.displayName || u.email, u.status === 'active' ? null : 1, u),
         label: u.displayName || u.email, sub: [u.displayName ? u.email : null, `${u.ownedVehicleCount} ${u.ownedVehicleCount === 1 ? 'vehicle' : 'vehicles'}`].filter(Boolean).join(' · '),
         trail: u.status !== 'active' ? pill('Disabled', 'bad') : u.instanceRole === 'admin' ? pill('Admin', 'accent') : null,
       });

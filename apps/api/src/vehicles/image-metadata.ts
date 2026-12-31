@@ -50,6 +50,15 @@ function orientationSegment(v: number): Buffer {
   return Buffer.concat([head, body]);
 }
 
+/** Where the compressed data starting at `i` ends: the next marker other than a stuffed 0xFF, a restart or fill. */
+function scanEnd(b: Buffer, i: number): number {
+  for (let j = b.indexOf(0xff, i); j >= 0 && j + 1 < b.length; j = b.indexOf(0xff, j + 1)) {
+    const m = b[j + 1]!;
+    if (m !== 0x00 && m !== 0xff && !(m >= 0xd0 && m <= 0xd7)) return j;
+  }
+  return b.length;
+}
+
 function stripJpeg(b: Buffer): Buffer | null {
   const out: Buffer[] = [b.subarray(0, 2)];
   let orientation: number | null = null;
@@ -61,13 +70,18 @@ function stripJpeg(b: Buffer): Buffer | null {
     const m = b[i]!;
     const start = i - 1;
     i++;
-    if (m === 0xd9) { out.push(b.subarray(start)); break; } // EOI
+    // EOI ends the image. What cameras append after it (further images, motion video) carries its own metadata.
+    if (m === 0xd9) { out.push(b.subarray(start, i)); break; }
     if (m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { out.push(b.subarray(start, i)); continue; } // no length
     if (i + 2 > b.length) return null;
     const len = b.readUInt16BE(i);
     if (len < 2 || i + len > b.length) return null;
     const end = i + len;
-    if (m === 0xda) { out.push(b.subarray(start)); break; } // start of scan: the rest is image data
+    if (m === 0xda) { // start of scan: keep its header and data, then carry on with what follows
+      i = scanEnd(b, end);
+      out.push(b.subarray(start, i));
+      continue;
+    }
     const payload = b.subarray(i + 2, end);
     const keep = (m < 0xe0 || m > 0xef) && m !== 0xfe
       ? true // tables, frame headers and other non-metadata markers

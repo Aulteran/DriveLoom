@@ -82,6 +82,7 @@ Add any of these under `app: environment:`.
 | `DRIVELOOM_SMTP_URL`, `DRIVELOOM_SMTP_FROM` | Outgoing email. |
 | `DRIVELOOM_DISABLE_SCHEDULER` | `1` stops the 15-minute background run that queues and sends maintenance reminder emails (Service module). |
 | `DRIVELOOM_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | OpenID Connect sign-in; callback `<origin>/v1/auth/oidc/callback`. |
+| `DRIVELOOM_AVATAR_HOSTS` | Extra host names (comma-separated) the identity provider's profile pictures may be fetched from, e.g. a CDN. Its own address is always allowed. |
 | `DRIVELOOM_OIDC_BUTTON_TEXT` | Label of the identity-provider sign-in button, up to 60 characters. Wins over the label saved in Administration. |
 
 SMTP and OpenID Connect can also be configured from the administrator pages in the app, with no environment variables at all.

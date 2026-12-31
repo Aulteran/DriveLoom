@@ -82,14 +82,14 @@ function lists(list) {
   const out = [];
   if (list.incoming.length) {
     out.push(section(`Requests for you · ${list.incoming.length}`, list.incoming.map((r) => h('li', { class: 'm-request' },
-      h('div', { class: 'm-row m-row-static' }, avatar(name(r), 1),
+      h('div', { class: 'm-row m-row-static' }, avatar(name(r), 1, r),
         h('span', { class: 'm-row-label' }, name(r), h('span', { class: 'm-row-sub' }, r.displayName ? `${r.email} · wants to be friends` : 'wants to be friends'))),
       h('div', { class: 'm-pair' },
         action('Accept', async () => { await put(`/v1/friends/${r.id}`); render(); return 'You are now friends.'; }, { cls: 'm-solid' }),
         action('Decline', async () => { await del(`/v1/friends/${r.id}`); render(); return 'Request declined.'; }))))));
   }
   out.push(section(`Your friends · ${list.friends.length}`, list.friends.length
-    ? list.friends.map((f) => row({ onclick: () => friendSheet(f), avatar: avatar(name(f), 2), label: name(f), sub: `${f.displayName ? `${f.email} · ` : ''}since ${date(f.since)}` }))
+    ? list.friends.map((f) => row({ onclick: () => friendSheet(f), avatar: avatar(name(f), 2, f), label: name(f), sub: `${f.displayName ? `${f.email} · ` : ''}since ${date(f.since)}` }))
     : [h('li', {}, emptyState({ title: 'No friends yet', text: 'Add someone with an account on this server to compare economy.' }))]));
   if (list.outgoing.length) {
     out.push(section('Waiting for an answer', list.outgoing.map((r) => staticRow({
