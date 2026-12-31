@@ -1,7 +1,8 @@
 // Interactive tour of the DriveLoom web client, on sample data. Everything
 // stays in memory: no storage, no cookies, no network requests. The screens
-// and rules mirror apps/web (sidebar with a vehicle switcher, dashboard, fuel
-// log, members, import and export, garage, friends) and the economy maths
+// and rules mirror apps/web on a wide screen (sidebar with a vehicle switcher,
+// dashboard, fuel log, members, import and export, vehicle settings, garage,
+// friends) and the economy maths
 // follows the platform's full-to-full method.
 (() => {
   'use strict';
@@ -44,7 +45,8 @@
   const today = new Date(); today.setHours(9, 30, 0, 0);
   const daysAgo = (n) => new Date(today.getTime() - n * DAY);
   const date = (d) => d.toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' });
-  const ROLE = { owner: 'Owner', editor: 'Editor', viewer: 'Viewer' };
+  const ROLE = { owner: 'Owner', editor: 'Authorized Manager', driver: 'Driver', viewer: 'Viewer' };
+  const GRANTABLE = [['editor', ROLE.editor], ['driver', ROLE.driver], ['viewer', ROLE.viewer]];
   const REASONS = { partial_fill: 'Partial fill', no_previous_full_fill: 'First full fill', missed_fill: 'Missed purchase' };
 
   // ---------- sample data ----------
@@ -84,12 +86,12 @@
   const INSTANCE_USERS = { 'sam@example.com': 'Sam Okafor', 'priya@example.com': 'Priya Shah', 'jonas@example.com': 'Jonas Berg', 'lee@example.com': 'Lee Park' };
   // Friends' shared aggregates, in L/100 km and EUR per km (Priya reports in GBP).
   const FRIENDS = [
-    { who: 'Sam', label: 'Roadster · 2016 Two-seater', econ: { 90: 8.1, 365: 7.9, all: 8.0 }, cost: { 90: 0.142, 365: 0.139, all: 0.14 }, currency: 'EUR', since: 210 },
-    { who: 'Priya', label: 'Estate · 2022 Hybrid estate', econ: { 90: 4.6, 365: 4.8, all: 4.7 }, currency: 'GBP', since: 120 },
+    { who: 'Sam', label: 'Roadster · 2016 Two-seater', econ: { 30: 8.1, 90: 8.1, 365: 7.9, all: 8.0 }, cost: { 30: 0.142, 90: 0.142, 365: 0.139, all: 0.14 }, currency: 'EUR', since: 210 },
+    { who: 'Priya', label: 'Estate · 2022 Hybrid estate', econ: { 30: 4.6, 90: 4.6, 365: 4.8, all: 4.7 }, currency: 'GBP', since: 120 },
     { who: 'Jonas', label: 'Work van', econ: null, currency: null, since: 40 },
   ];
-  const LEE = { who: 'Lee', label: 'Commuter · 2020 Compact', econ: { 90: 5.9, 365: 6.1, all: 6.0 }, cost: { 90: 0.105, 365: 0.108, all: 0.107 }, currency: 'EUR', since: 0 };
-  const WINDOWS = [['90', 'Last 90 days'], ['365', 'Last year'], ['all', 'All time']];
+  const LEE = { who: 'Lee', label: 'Commuter · 2020 Compact', econ: { 30: 5.9, 90: 5.9, 365: 6.1, all: 6.0 }, cost: { 30: 0.105, 90: 0.105, 365: 0.108, all: 0.107 }, currency: 'EUR', since: 0 };
+  const WINDOWS = [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last 12 months'], ['all', 'All time']];
 
   function load(key) {
     const v = SAMPLE[key];
@@ -116,16 +118,16 @@
   function analyse(v) {
     const km = (odo) => (v.odoUnit === 'mi' ? odo * KM_PER_MI : odo);
     const fills = [...v.fills].sort((a, b) => a.at - b.at || a.odo - b.odo);
-    let start = null, litres = 0, missed = false;
+    let start = null, litres = 0, cost = 0, costed = true, missed = false;
     for (const f of fills) {
       f.litres = f.vol * L_PER[f.volUnit];
       f.km = km(f.odo);
-      if (start) { litres += f.litres; missed ||= f.missed; }
+      if (start) { litres += f.litres; missed ||= f.missed; cost += f.cost?.reporting ?? 0; costed &&= Boolean(f.cost); }
       if (!f.full) { f.interval = { reason: 'partial_fill' }; continue; }
       if (!start) f.interval = { reason: 'no_previous_full_fill' };
       else if (missed) f.interval = { reason: 'missed_fill', km: f.km - start.km };
-      else f.interval = { available: true, km: f.km - start.km, litres, lp100: (litres / (f.km - start.km)) * 100 };
-      start = f; litres = 0; missed = false;
+      else f.interval = { available: true, km: f.km - start.km, litres, cost: costed ? cost : null, lp100: (litres / (f.km - start.km)) * 100 };
+      start = f; litres = 0; cost = 0; costed = true; missed = false;
     }
     return fills;
   }
@@ -137,11 +139,13 @@
     const closing = inWin.filter((f) => f.interval.available);
     const km = closing.reduce((a, f) => a + f.interval.km, 0);
     const litres = closing.reduce((a, f) => a + f.interval.litres, 0);
-    const distance = inWin.length > 1 ? inWin.at(-1).km - inWin[0].km : 0;
-    const spent = inWin.reduce((a, f) => a + (f.cost.reporting ?? 0), 0);
+    const spent = inWin.reduce((a, f) => a + (f.cost?.reporting ?? 0), 0);
+    const priced = closing.filter((f) => f.interval.cost !== null);
+    const pricedKm = priced.reduce((a, f) => a + f.interval.km, 0);
     return {
       lp100: km ? (litres / km) * 100 : null, intervals: closing.length, skipped: inWin.filter((f) => f.interval.reason === 'missed_fill').length,
-      distance, fuel: inWin.reduce((a, f) => a + f.litres, 0), spent, fillCount: inWin.length,
+      distance: km, fuel: litres, spent, fillCount: inWin.length, costed: inWin.filter((f) => f.cost).length,
+      perKm: pricedKm ? priced.reduce((a, f) => a + f.interval.cost, 0) / pricedKm : null,
       series: closing.map((f) => ({ at: f.at, lp100: f.interval.lp100 })),
     };
   }
@@ -169,7 +173,7 @@
   };
 
   // ---------- chrome ----------
-  const TABS = [['dashboard', 'Dashboard', 'gauge'], ['log', 'Fuel log', 'fuel'], ['members', 'Members', 'users'], ['data', 'Import & export', 'swap'], ['garage', 'Garage', 'garage'], ['friends', 'Friends', 'pulse']];
+  const TABS = [['dashboard', 'Dashboard', 'gauge'], ['log', 'Fuel log', 'fuel'], ['members', 'Members', 'users'], ['data', 'Import & export', 'swap'], ['settings', 'Vehicle settings', 'sliders'], ['garage', 'Garage', 'garage'], ['friends', 'Friends', 'pulse']];
   const PREFS = {
     dist: [['km', 'Kilometres'], ['mi', 'Miles']],
     vol: [['l', 'Litres'], ['gal_us', 'US gallons'], ['gal_imp', 'Imperial gallons']],
@@ -291,7 +295,7 @@
         h('td', { class: 'num' }, qty(toVol(f.litres, vol), vol, 2),
           f.volUnit !== vol ? h('div', { class: 'small muted' }, `entered ${qty(f.vol, f.volUnit, 2)}`) : null,
           f.full ? null : h('div', { class: 'small muted' }, 'partial')),
-        h('td', { class: 'num hide-sm' }, money(f.cost.amount, f.cost.currency), f.cost.currency !== v.currency ? h('div', { class: 'small muted' }, `= ${money(f.cost.reporting, v.currency)}`) : null),
+        h('td', { class: 'num hide-sm' }, f.cost ? money(f.cost.amount, f.cost.currency) : '—', f.cost && f.cost.currency !== v.currency ? h('div', { class: 'small muted' }, `= ${money(f.cost.reporting, v.currency)}`) : null),
         h('td', { class: 'num' }, f.interval.available ? h('strong', {}, qty(toEcon(f.interval.lp100, econ), econ, 2)) : h('span', { class: 'small muted' }, REASONS[f.interval.reason])));
       const slot = h('div');
       const openForm = () => { slot.replaceChildren(fillForm(v, () => slot.replaceChildren())); slot.querySelector('input')?.focus(); };
@@ -314,7 +318,7 @@
       const { dist, vol, econ } = state.prefs;
       const st = stats(v, state.win);
       const canEdit = v.role !== 'viewer';
-      const perDist = st.distance ? st.spent / toDist(st.distance, dist) : null;
+      const perDist = st.perKm === null ? null : st.perKm * (dist === 'mi' ? KM_PER_MI : 1);
       const kpi = (k, val, note, hero) => h('div', { class: `kpi${hero ? ' kpi-hero' : ''}` }, h('div', { class: 'kpi-k' }, k), h('div', { class: 'kpi-v' }, val), note ? h('div', { class: 'kpi-note' }, note) : null);
       const fills = analyse(v);
       const last = fills.at(-1);
@@ -329,19 +333,25 @@
       const months = Array.from({ length: 12 }, (_, i) => {
         const from = new Date(today.getFullYear(), today.getMonth() - 11 + i, 1);
         const to = new Date(from.getFullYear(), from.getMonth() + 1, 1);
-        const total = fills.filter((f) => f.at >= from && f.at < to).reduce((a, f) => a + (f.cost.reporting ?? 0), 0);
-        return { label: from.toLocaleDateString('en', { month: 'short' }), long: from.toLocaleDateString('en', { month: 'long', year: 'numeric' }), value: total, text: money(total, v.currency) };
+        const inMonth = fills.filter((f) => f.at >= from && f.at < to);
+        const closed = inMonth.filter((f) => f.interval.available);
+        return {
+          label: from.toLocaleDateString('en', { month: 'short' }), long: from.toLocaleDateString('en', { month: 'long', year: 'numeric' }),
+          spent: inMonth.reduce((a, f) => a + (f.cost?.reporting ?? 0), 0),
+          km: closed.reduce((a, f) => a + f.interval.km, 0), litres: closed.reduce((a, f) => a + f.interval.litres, 0),
+        };
       });
+      const bucket = (value, text) => months.map((m) => ({ label: m.label, long: m.long, value: value(m), text: text(value(m)) }));
       const addFill = canEdit ? h('button', { type: 'button', 'data-key': 'dash-add', onclick: () => { state.openForm = true; activate('log'); } }, icon('plus'), 'Add fill-up') : null;
       return h('div', {},
         vehicleHead(v, 'Dashboard', [h('label', { for: 'f-win', class: 'muted' }, 'Period'), select('win', WINDOWS, state.win, { id: 'f-win', onchange: (e) => { state.win = e.target.value; render(); } }), addFill]),
         h('div', { class: 'kpis' },
           kpi('Average economy', st.lp100 ? qty(toEcon(st.lp100, econ), econ, 2) : '—', st.lp100 ? `Over ${st.intervals} full-to-full intervals` : 'Needs two full fills in the period', true),
-          kpi('Spent', money(st.spent, v.currency), `${st.fillCount} fill-ups`),
-          kpi('Distance', qty(toDist(st.distance, dist), dist, 0)),
-          kpi('Fuel', qty(toVol(st.fuel, vol), vol, 1)),
+          kpi('Spent', money(st.spent, v.currency), `${st.costed} of ${st.fillCount} fill-ups have a cost`),
+          kpi('Distance', qty(toDist(st.distance, dist), dist, 0), 'Closed full-to-full intervals'),
+          kpi('Fuel', qty(toVol(st.fuel, vol), vol, 1), 'Closed full-to-full intervals'),
           kpi('Cost per distance', perDist ? `${money(perDist, v.currency, 3)} / ${UNIT[dist]}` : '—'),
-          kpi('Missed purchases', String(st.skipped), st.skipped ? 'Left out, not guessed' : 'None in this period')),
+          kpi('Fill-ups', String(st.fillCount), `${fills.length} recorded in total`)),
         h('div', { class: 'dash' },
           h('div', { class: 'panel wide' }, h('div', { class: 'panel-head' }, h('h4', {}, `Economy (${UNIT[econ]})`), h('span', { class: 'small muted' }, WINDOWS.find(([k]) => k === state.win)[1].toLowerCase())), chart(st.series, econ)),
           h('div', { class: 'panel narrow' }, h('h4', {}, 'At a glance'), h('ul', { class: 'glance' },
@@ -349,14 +359,17 @@
             glance('Odometer', qty(toDist(last.km, dist), dist, 0)),
             glance('Fill-ups recorded', String(fills.length)),
             glance('Best interval', best ? qty(best.e, econ, 2) : '—', best ? date(best.at) : null),
-            glance('Worst interval', worst ? qty(worst.e, econ, 2) : '—', worst ? date(worst.at) : null))),
-          h('div', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h4', {}, `Monthly spending (${v.currency})`), h('span', { class: 'small muted' }, 'last 12 months')), barChart(months, `spending per month in ${v.currency}`, (n) => money(n, v.currency, 0))),
+            glance('Worst interval', worst ? qty(worst.e, econ, 2) : '—', worst ? date(worst.at) : null)),
+            st.skipped ? h('p', { class: 'small muted' }, `${st.skipped} interval(s) in this period are left out because a purchase was missed.`) : null),
+          h('div', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h4', {}, `Monthly spending (${v.currency})`), h('span', { class: 'small muted' }, 'last 12 months')), barChart(bucket((m) => m.spent, (n) => money(n, v.currency)), `spending per month in ${v.currency}`, (n) => money(n, v.currency, 0), 'No costs recorded in the last 12 months.')),
+          h('div', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h4', {}, `Distance per month (${UNIT[dist]})`), h('span', { class: 'small muted' }, 'last 12 months')), barChart(bucket((m) => toDist(m.km, dist), (n) => qty(n, dist, 0)), `distance per month in ${UNIT[dist]}`, (n) => num(n, 0), 'Distance appears once full-to-full intervals close.')),
+          h('div', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h4', {}, `Fuel per month (${UNIT[vol]})`), h('span', { class: 'small muted' }, 'last 12 months')), barChart(bucket((m) => toVol(m.litres, vol), (n) => qty(n, vol, 1)), `fuel per month in ${UNIT[vol]}`, (n) => num(n, 0), 'Fuel appears once full-to-full intervals close.')),
           h('div', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h4', {}, 'Recent fill-ups'), h('button', { type: 'button', class: 'ghost', 'data-key': 'dash-log', onclick: () => activate('log') }, 'Full log')),
             h('ul', { class: 'list recent' }, fills.slice(-4).reverse().map((f) => h('li', {},
               h('span', { class: 'ic', 'aria-hidden': 'true' }, icon('fuel')),
               h('div', { class: 'grow' }, h('strong', {}, date(f.at)), h('div', { class: 'small muted' }, `${qty(toVol(f.litres, vol), vol, 2)}${f.full ? '' : ' · partial'}`)),
-              h('div', { class: 'side' }, money(f.cost.reporting ?? f.cost.amount, v.currency), h('div', { class: 'small muted' }, f.interval.available ? qty(toEcon(f.interval.lp100, econ), econ, 2) : REASONS[f.interval.reason]))))))),
-        h('p', { class: 'small muted' }, 'Averages add up distance and fuel first, then divide, so a short interval cannot swing the result.'));
+              h('div', { class: 'side' }, f.cost ? money(f.cost.reporting, v.currency) : '—', h('div', { class: 'small muted' }, f.interval.available ? qty(toEcon(f.interval.lp100, econ), econ, 2) : REASONS[f.interval.reason]))))))),
+        h('p', { class: 'small muted' }, 'Averages sum distance and fuel first, then divide. Distance and fuel count closed full-to-full intervals; spending counts every costed purchase.'));
     },
 
     members() {
@@ -365,14 +378,14 @@
       const rows = v.members.map((m) => h('tr', {},
         h('td', {}, m.name, m.me ? ' (you)' : '', h('div', { class: 'small muted' }, m.email)),
         h('td', {}, owner && m.role !== 'owner'
-          ? select(`role-${m.email}`, [['editor', 'Editor'], ['viewer', 'Viewer']], m.role, { 'aria-label': `Role for ${m.name}`, onchange: (e) => { m.role = e.target.value; toast('Role changed.'); } })
+          ? select(`role-${m.email}`, GRANTABLE, m.role, { 'aria-label': `Role for ${m.name}`, onchange: (e) => { m.role = e.target.value; toast('Role changed.'); } })
           : ROLE[m.role]),
         h('td', { class: 'num' }, owner && m.role !== 'owner'
           ? h('button', { type: 'button', class: 'ghost', 'aria-label': `Remove ${m.name}`, onclick: () => { v.members = v.members.filter((x) => x !== m); render(); toast(`${m.name} removed.`); } }, 'Remove')
           : null)));
       const err = h('div');
       const email = h('input', { type: 'email', 'data-key': 'share-email', required: true, autocomplete: 'off', placeholder: 'sam@example.com' });
-      const role = select('share-role', [['viewer', 'Viewer'], ['editor', 'Editor']], 'viewer');
+      const role = select('share-role', GRANTABLE, 'viewer');
       const share = h('form', { class: 'panel', novalidate: true, onsubmit: (e) => {
         e.preventDefault();
         const addr = email.value.trim().toLowerCase();
@@ -384,36 +397,41 @@
         render(); toast('Member added.');
       } },
         h('h4', {}, 'Share this vehicle'),
-        h('p', { class: 'muted small' }, 'Editors can add and correct fill-ups and edit details. Viewers can only read. Only the owner manages members.'),
+        h('p', { class: 'muted small' }, `${ROLE.editor}: Edits the vehicle details and photo, imports, and adds or corrects any fill-up. ${ROLE.driver}: Adds fill-ups and corrects or deletes the ones they logged. ${ROLE.viewer}: Can only read. Only you can manage members.`),
         err,
         h('div', { class: 'grid' }, field('Email of a user on this instance', email), field('Role', role)),
         h('button', { type: 'submit' }, 'Add member'));
-      const compare = h('div', { class: 'panel' },
-        h('h4', {}, 'Compare with friends'),
-        h('p', { class: 'muted small' }, 'When on, friends see this vehicle\'s name and description and its average economy for the period they choose. Never fill-ups, dates, distances, notes or members.'),
-        owner
-          ? h('label', { class: 'check' }, h('input', { type: 'checkbox', 'data-key': 'opt-in', checked: v.shared, onchange: (e) => { v.shared = e.target.checked; toast(v.shared ? 'Shared with friends.' : 'No longer shared.'); } }), 'Share this vehicle\'s economy with my friends')
-          : h('p', { class: 'small' }, v.shared ? 'The owner shares this vehicle with their friends.' : 'Not shared. Only the owner can change this.'));
       return h('div', {},
         vehicleHead(v, 'Members'),
         h('div', { class: 'panel' }, tableWrap('Members', h('table', {},
           h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Member'), h('th', { scope: 'col' }, 'Role'), h('th', { scope: 'col', class: 'num' }, h('span', { class: 'hide-sm' }, 'Actions')))),
           h('tbody', {}, rows)))),
-        owner ? share : h('p', { class: 'notice small' }, 'You are an editor of this vehicle, so you can log fill-ups but not manage members. Switch to Blue Hatch to try sharing.'),
-        compare);
+        owner ? share : h('p', { class: 'notice small' }, 'You are an Authorized Manager of this vehicle, so you can log fill-ups but not manage members. Switch to Blue Hatch to try sharing.'));
+    },
+
+    settings() {
+      const v = vehicle();
+      const owner = v.role === 'owner';
+      const compare = h('div', { class: 'panel' },
+        h('h4', {}, 'Compare with friends'),
+        h('p', { class: 'muted small' }, 'When on, your friends see this vehicle\'s nickname, make, model, year and its average economy for the period they choose. They never see its plate or VIN, fill-ups, dates, distances, notes or members.'),
+        owner
+          ? h('label', { class: 'check' }, h('input', { type: 'checkbox', 'data-key': 'opt-in', checked: v.shared, onchange: (e) => { v.shared = e.target.checked; toast(v.shared ? 'Shared with friends.' : 'No longer shared.'); } }), 'Share this vehicle\'s economy with my friends')
+          : h('p', { class: 'small' }, v.shared ? 'The owner shares this vehicle with their friends.' : 'Not shared. Only the owner can change this.'));
+      return h('div', {}, vehicleHead(v, 'Vehicle settings'), compare);
     },
 
     friends() {
       const econ = state.prefs.econ;
       const w = state.friendsWin;
       const mine = Object.values(state.vehicles).filter((v) => v.role === 'owner' && v.shared)
-        .map((v) => { const st = stats(v, w); return { who: 'You', label: `${v.name} · ${v.desc}`, lp100: st.lp100, cost: st.distance ? st.spent / st.distance : null, currency: v.currency }; });
+        .map((v) => { const st = stats(v, w); return { who: 'You', label: `${v.name} · ${v.desc}`, lp100: st.lp100, cost: st.perKm, currency: v.currency }; });
       const rows = [...mine, ...state.friends.map((f) => ({ who: f.who, label: f.label, lp100: f.econ?.[w] ?? null, cost: f.cost?.[w] ?? null, currency: f.currency }))];
       const values = rows.map((r) => (r.lp100 ? toEcon(r.lp100, econ) : 0));
       const max = Math.max(...values, 0) || 1;
       const perDist = state.prefs.dist;
       const costCell = (r) => {
-        if (!r.lp100) return h('span', { class: 'small muted' }, 'no cost data');
+        if (!r.lp100 || r.cost == null) return h('span', { class: 'small muted' }, 'no cost data');
         if (r.currency !== 'EUR') return h('span', { class: 'small muted' }, 'different currency');
         return money(perDist === 'mi' ? r.cost * KM_PER_MI : r.cost, 'EUR', 3);
       };
@@ -421,7 +439,7 @@
       return h('div', {},
         h('div', { class: 'app-head' }, h('div', {}, h('div', { class: 'eyebrow-sm' }, 'Account'), h('h3', {}, 'Friends'), h('p', { class: 'sub' }, 'Averages only, for vehicles their owners chose to share.'))),
         h('div', { class: 'panel' },
-          h('div', { class: 'row spread' }, h('h4', {}, 'Comparison'), select('friends-win', [['90', 'Last 90 days'], ['365', 'Last 12 months'], ['all', 'All time']], w, { 'aria-label': 'Comparison period', onchange: (e) => { state.friendsWin = e.target.value; render(); } })),
+          h('div', { class: 'row spread' }, h('h4', {}, 'Comparison'), select('friends-win', WINDOWS, w, { 'aria-label': 'Comparison period', onchange: (e) => { state.friendsWin = e.target.value; render(); } })),
           tableWrap('Comparison', h('table', {},
             h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Driver'), h('th', { scope: 'col' }, 'Vehicle'), h('th', { scope: 'col', class: 'num' }, `Economy (${UNIT[econ]})`), h('th', { scope: 'col', class: 'num hide-sm' }, `Cost per ${UNIT[perDist]}`))),
             h('tbody', {}, rows.map((r, i) => h('tr', {},
@@ -431,7 +449,7 @@
                 : h('span', { class: 'small muted' }, 'not enough full fills')),
               h('td', { class: 'num hide-sm' }, costCell(r))))),
             h('caption', { class: 'small muted' }, econ === 'l_per_100km' ? 'Lower consumption is better.' : 'Higher economy is better.', ' Costs are compared only in your preferred currency, never converted.'))),
-          mine.length ? null : h('p', { class: 'small muted' }, 'Your Blue Hatch is hidden because you turned sharing off on its Members screen.')),
+          mine.length ? null : h('p', { class: 'small muted' }, 'Your Blue Hatch is hidden because you turned sharing off in its Vehicle settings.')),
         state.incoming.length ? h('div', { class: 'panel' }, h('h4', {}, 'Requests for you'), h('ul', { class: 'list' }, state.incoming.map((r) => person(r.name, r.email, [
           h('button', { type: 'button', 'data-key': 'accept', onclick: () => { state.incoming = []; state.friends.push(LEE); render(); toast('You are now friends with Lee.'); } }, 'Accept'),
           h('button', { type: 'button', class: 'secondary', onclick: () => { state.incoming = []; render(); toast('Request declined.'); } }, 'Decline')])))) : null,
@@ -443,8 +461,8 @@
       const report = h('div', { 'aria-live': 'polite' });
       const rows = analyse(v);
       const csv = () => ['occurred_at,odometer,odometer_unit,volume,volume_unit,full,missed_previous,cost_amount,cost_currency,reporting_amount,notes',
-        ...rows.map((f) => [f.at.toISOString(), f.odo, v.odoUnit, f.vol, f.volUnit, f.full, f.missed, f.cost.amount.toFixed(2), f.cost.currency, f.cost.currency !== v.currency ? f.cost.reporting.toFixed(2) : '', f.note ? `"${f.note}"` : ''].join(','))].join('\n') + '\n';
-      const json = () => JSON.stringify({ format: 'driveloom-vehicle', sample: true, vehicle: { name: v.name, description: v.desc, odometerUnit: v.odoUnit, currency: v.currency }, fillUps: rows.map((f) => ({ occurredAt: f.at.toISOString(), odometer: { value: String(f.odo), unit: v.odoUnit }, volume: { value: String(f.vol), unit: f.volUnit }, full: f.full, missedPrevious: f.missed, cost: { amount: f.cost.amount.toFixed(2), currency: f.cost.currency }, notes: f.note })) }, null, 2);
+        ...rows.map((f) => [f.at.toISOString(), f.odo, v.odoUnit, f.vol, f.volUnit, f.full, f.missed, f.cost?.amount.toFixed(2) ?? '', f.cost?.currency ?? '', f.cost && f.cost.currency !== v.currency ? f.cost.reporting.toFixed(2) : '', f.note ? `"${f.note}"` : ''].join(','))].join('\n') + '\n';
+      const json = () => JSON.stringify({ format: 'driveloom-vehicle', sample: true, vehicle: { name: v.name, description: v.desc, odometerUnit: v.odoUnit, currency: v.currency }, fillUps: rows.map((f) => ({ occurredAt: f.at.toISOString(), odometer: { value: String(f.odo), unit: v.odoUnit }, volume: { value: String(f.vol), unit: f.volUnit }, full: f.full, missedPrevious: f.missed, cost: f.cost ? { amount: f.cost.amount.toFixed(2), currency: f.cost.currency } : null, notes: f.note })) }, null, 2);
       const save = (name, type, text) => {
         const url = URL.createObjectURL(new Blob([text], { type }));
         const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
@@ -482,17 +500,19 @@
     const volUnit = select('vol-unit', PREFS.vol.map(([k]) => [k, UNIT[k]]), state.prefs.vol, { 'aria-label': 'Fuel unit' });
     const amount = h('input', { 'data-key': 'amount', inputmode: 'decimal', placeholder: v.currency === 'EUR' ? '67.00' : '50.00' });
     const full = h('input', { type: 'checkbox', checked: true });
+    const missed = h('input', { type: 'checkbox', 'data-key': 'missed' });
+    const notes = h('input', { 'data-key': 'notes', maxlength: 500, autocomplete: 'off' });
     return h('form', { class: 'panel', novalidate: true, onsubmit: (e) => {
       e.preventDefault();
       const fail = (msg, el) => { err.replaceChildren(h('p', { class: 'error', role: 'alert' }, msg)); el.focus(); };
       const o = Number(odo.value.trim()), q = Number(volume.value.trim()), c = amount.value.trim() ? Number(amount.value.trim()) : 0;
       if (!/^\d+(\.\d{1,3})?$/.test(odo.value.trim())) return fail('Enter the odometer reading as a number.', odo);
       if (o <= last.odo) return fail(`The odometer must be higher than the previous reading (${qty(last.odo, v.odoUnit, 0)}).`, odo);
-      if (o - last.odo > (v.odoUnit === 'km' ? 2500 : 1500)) return fail(`That is ${num(o - last.odo, 0)} ${UNIT[v.odoUnit]} since the last fill-up. Check the reading, or tick that you missed a purchase in the app.`, odo);
+      if (!missed.checked && o - last.odo > (v.odoUnit === 'km' ? 2500 : 1500)) return fail(`That is ${num(o - last.odo, 0)} ${UNIT[v.odoUnit]} since the last fill-up. Check the reading, or tick that you missed a purchase.`, odo);
       if (!/^\d+(\.\d{1,3})?$/.test(volume.value.trim()) || q <= 0) return fail('Enter how much fuel you bought.', volume);
       if (q * L_PER[volUnit.value] > 150) return fail('That is more fuel than a car tank holds. Check the amount and unit.', volume);
       if (amount.value.trim() && !(c >= 0)) return fail('Enter the cost as a number, or leave it empty.', amount);
-      const f = { at: new Date(), odo: o, vol: q, volUnit: volUnit.value, full: full.checked, missed: false, note: 'Added in the demo', cost: { amount: c, currency: v.currency, reporting: c } };
+      const f = { at: new Date(), odo: o, vol: q, volUnit: volUnit.value, full: full.checked, missed: missed.checked, note: notes.value.trim() || 'Added in the demo', cost: amount.value.trim() ? { amount: c, currency: v.currency, reporting: c } : null };
       v.fills.push(f);
       state.added = f;
       analyse(v);
@@ -505,8 +525,10 @@
       h('div', { class: 'grid' },
         field(`Odometer (${UNIT[v.odoUnit]})`, odo, `Last reading ${qty(last.odo, v.odoUnit, 0)}`),
         h('div', { class: 'field' }, h('label', { for: 'f-vol' }, 'Fuel'), h('div', { class: 'inline' }, Object.assign(volume, { id: 'f-vol' }), volUnit), h('div', { class: 'hint' }, 'In the unit on the pump')),
-        field(`Cost in ${v.currency} (optional)`, amount)),
+        field(`Cost in ${v.currency} (optional)`, amount),
+        field('Notes (optional)', notes)),
       h('label', { class: 'check' }, full, 'Filled the tank completely'),
+      h('label', { class: 'check' }, missed, 'I missed logging an earlier purchase'),
       h('div', { class: 'row' }, h('button', { type: 'submit' }, 'Add fill-up'), h('button', { type: 'button', class: 'secondary', onclick: close }, 'Cancel')));
   }
 
@@ -534,8 +556,8 @@
       series.map((p, i) => s('circle', { class: `dot${i === series.length - 1 ? ' last' : ''}`, cx: X(xs[i]), cy: Y(ys[i]), r: 3.5 }, s('title', {}, `${date(p.at)}: ${num(ys[i], 2)} ${UNIT[unit]}`))));
   }
 
-  function barChart(items, label, tick) {
-    if (!items.some((it) => it.value > 0)) return h('p', { class: 'muted' }, 'No costs recorded in the last 12 months.');
+  function barChart(items, label, tick, empty) {
+    if (!items.some((it) => it.value > 0)) return h('p', { class: 'muted' }, empty);
     const W = 480, H = 200, P = { l: 48, r: 6, t: 10, b: 26 };
     const max = Math.max(...items.map((it) => it.value));
     const step = [10, 20, 25, 50, 100, 200, 250, 500, 1000].find((st) => st * 3 >= max) ?? Math.ceil(max / 3);

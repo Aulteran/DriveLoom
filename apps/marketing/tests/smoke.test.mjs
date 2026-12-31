@@ -46,7 +46,7 @@ test('self-hosted fonts ship with their licences', () => {
 
 test('copy makes no claims about untested or unbuilt features', () => {
   const text = html.replace(/<[^>]+>/g, ' ');
-  assert.doesNotMatch(text, /\bOIDC\b|single sign-on|\bSSO\b|works offline|offline mode|available on (the )?(App Store|Google Play)|download the app/i);
+  assert.doesNotMatch(text, /works offline|offline mode|available on (the )?(App Store|Google Play)|download the app/i);
 });
 
 test('asset links use the configured base path', () => {

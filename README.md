@@ -16,11 +16,14 @@ A self-hosted, open-source fuel tracker for the cars you drive and the people yo
 
 - **Economy you can trust.** Full-to-full intervals, with partial top-ups folded into the next full tank. A missed fill-up leaves that interval out instead of skewing your average.
 - **Any units in, your units out.** Enter km or miles, litres or gallons; view L/100 km, km/L or mpg. What you typed is kept exactly.
-- **Share vehicles.** One owner, editors who log fill-ups, viewers who only read. Compare averages with friends without exposing fill-ups, dates or notes.
+- **Share vehicles.** One owner, authorized managers who edit and import, drivers who log fill-ups and service, viewers who only read. Compare averages with friends without exposing fill-ups, dates or notes.
 - **Costs without guesswork.** One currency per vehicle; no exchange rate is ever assumed.
-- **Your data stays yours.** CSV/JSON export and import, full backups with photos, no telemetry, AGPL-3.0.
-- **Modern sign-in.** Passwords, authenticator apps and passkeys. Registration is invite-only by default.
-- **Installable web app.** Works great on your phone; add it to your home screen.
+- **Service history.** An optional module for service visits, receipts and maintenance reminders, with email if you set up SMTP.
+- **Your data stays yours.** CSV/JSON export and import, full backups with photos and receipts, no telemetry, AGPL-3.0.
+- **Modern sign-in.** Passwords with authenticator apps, passkeys, and single sign-on through an OpenID Connect provider (tested with Pocket ID). An account can go passwordless: passkey only, provider only, or either. Registration is invite-only by default.
+- **Profile pictures.** Upload one, use your sign-in provider's, or opt in to Gravatar (off by default). The server fetches them, so browsers never contact those services.
+- **API keys.** Scripts get only the permissions and vehicles you give them. [API reference](API.md).
+- **Installable web app.** A phone layout you can add to your home screen over HTTPS. It needs a connection.
 
 ## Self-host in 2 minutes
 
@@ -118,7 +121,7 @@ Self-hosting notes: keys are accepted only over HTTPS (through a proxy listed in
 
 ## Status
 
-Pre-release: usable and tested, but a security review comes before the first tagged release. A native Android app lives in [DriveLoom-Android](https://github.com/Aulteran/DriveLoom-Android).
+Early: usable and tested in CI, with no numbered releases yet. AI agents have done security reviews of the code; no outside firm has audited it. An early native Android client is in [DriveLoom-Android](https://github.com/Aulteran/DriveLoom-Android) and is not being worked on now.
 
 ## Repository
 
