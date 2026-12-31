@@ -104,6 +104,8 @@ test('sign-in modes in the browser', { skip, timeout: 420_000 }, async (t: TestC
   }
   const security = async (p: Page) => {
     await p.goto(`${base}/#/settings/security`);
+    // Already there, goto() changes nothing, and a redraw still under way would close a sheet opened now.
+    await p.reload();
     await p.getByRole('heading', { name: 'How you sign in' }).waitFor();
     await p.getByRole('heading', { name: 'Signed-in devices' }).waitFor();
   };
