@@ -100,15 +100,17 @@ function registerView(info, query) {
       location.assign((await post('/v1/auth/oidc/start', { mode: 'login', setup_token: v.setup_token || undefined, units: chosenUnits() })).authorization_url);
     })
     : null;
+  // Provider-only: one set of units for both ways in, above the provider button so the choice is not missed.
+  const unitsFirst = providerFirst && !!viaOidc;
   const view = shell(setup ? 'Set up this instance' : 'Create your account',
     setup ? 'No account exists yet. The account you create now is the administrator.' : info.registration === 'open' ? null
       : providerOnly ? 'New accounts are created through your identity provider. With an invitation, you can set a password instead.' : 'Registration is by invitation on this instance.',
     // Provider-only: the way in that works for everyone comes first.
-    providerFirst && viaOidc ? h('div', { class: 'stack si-provider-first' }, viaOidc) : null,
+    providerFirst && viaOidc ? h('div', { class: 'stack si-provider-first' }, unitsBlock, viaOidc) : null,
     providerFirst ? h('h2', { class: 'si-invited' }, 'Have an invitation?') : null,
     passwordForm ? form({}, [
       // Two columns on wide screens (account | units); stacked on phones.
-      h('div', { class: 'auth-split' },
+      h('div', { class: unitsFirst ? null : 'auth-split' },
         h('div', {}, [
       field('Name', h('input', { name: 'display_name', autocomplete: 'name', maxlength: 80, autocapitalize: 'words', enterkeyhint: 'next' })),
       field('Email', h('input', { name: 'email', type: 'email', autocomplete: 'username', required: true, autocapitalize: 'none', spellcheck: 'false', autocorrect: 'off', enterkeyhint: 'next' })),
@@ -116,7 +118,7 @@ function registerView(info, query) {
       info.setup_token_required ? field('Setup token', h('input', { name: 'setup_token', required: true, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', autocorrect: 'off' }), 'Set by the operator in DRIVELOOM_SETUP_TOKEN.') : null,
       !setup && info.registration !== 'open' ? field('Invitation code', h('input', { name: 'invite_token', required: true, value: invite, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', autocorrect: 'off' })) : null,
         ]),
-        unitsBlock),
+        unitsFirst ? null : unitsBlock),
       h('button', { type: 'submit', style: 'width:100%;justify-content:center' }, setup ? 'Create administrator account' : 'Create account'),
     ], async (v, el) => {
       const body = { email: v.email, password: v.password, display_name: v.display_name || undefined, setup_token: v.setup_token || undefined, invite_token: v.invite_token || undefined, units: chosenUnits() };
@@ -130,7 +132,7 @@ function registerView(info, query) {
     }) : (viaOidc ? unitsBlock : null),
     viaOidc && !providerFirst ? h('div', { class: 'stack', style: 'margin-top:16px' }, viaOidc) : null,
     h('p', { class: 'small', style: 'margin-top:16px' }, h('a', { href: '#/signin' }, 'Already have an account? Sign in')));
-  if (passwordForm) view.classList.add('narrow-wide');
+  if (passwordForm && !unitsFirst) view.classList.add('narrow-wide');
   return view;
 }
 

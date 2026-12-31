@@ -373,6 +373,10 @@ test('sign-in modes in the browser', { skip, timeout: 420_000 }, async (t: TestC
           await p.getByText('New accounts are created through your identity provider.').waitFor();
           await p.getByRole('heading', { name: 'Have an invitation?' }).waitFor();
           assert.equal(await p.getByLabel('Invitation code').getAttribute('required'), '', 'a password account needs an invitation');
+          const units = p.getByRole('group', { name: 'Your units' });
+          assert.equal(await units.count(), 1, 'one set of units serves both ways in');
+          const unitsBox = (await units.boundingBox())!, button = (await p.getByRole('button', { name: 'Sign up with your identity provider' }).boundingBox())!;
+          assert.ok(unitsBox.y + unitsBox.height <= button.y, 'units are chosen above the provider button');
           assert.deepEqual(await axe(p, `${v.name} registration`), []);
           await p.getByRole('button', { name: 'Sign up with your identity provider' }).click();
           await p.waitForURL((u) => !u.hash.startsWith('#/register'));
