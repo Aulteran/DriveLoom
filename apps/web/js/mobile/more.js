@@ -1,6 +1,5 @@
 // More (phone shell only, route #/more): everything used weekly or less.
 // Install (#/more/install) lives in install.js; theme and units in Settings.
-import { get } from '../api.js';
 import { h } from '../ui.js';
 import { icon } from '../icons.js';
 import { state, defaultVehicle, serviceVisible } from '../core.js';
@@ -22,7 +21,6 @@ export async function moreView({ requests = 0, onSignOut }) {
   const admin = a.instanceRole === 'admin';
   const p = state.prefs ?? {};
   const units = [UNIT[p.distanceUnit], UNIT[p.volumeUnit], p.currency].filter(Boolean).join(' · ');
-  const version = await get('/v1/version').then((v) => v.server, () => null);
   const car = defaultVehicle();
   const showService = car ? await serviceVisible(car.id) : false;
   const initials = who.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
@@ -46,7 +44,6 @@ export async function moreView({ requests = 0, onSignOut }) {
     group('About', [h('li', {}, h('button', { type: 'button', class: 'm-row m-row-btn', 'aria-haspopup': 'dialog', onclick: openAbout },
       icon('info'), h('span', { class: 'm-row-label' }, 'About DriveLoom'), icon('next', 'icon m-row-next')))]),
     h('dl', { class: 'm-group m-facts' },
-      h('div', {}, h('dt', {}, 'Server'), h('dd', {}, location.host)),
-      version ? h('div', {}, h('dt', {}, 'Version'), h('dd', {}, version)) : null),
+      h('div', {}, h('dt', {}, 'Server'), h('dd', {}, location.host))),
     h('button', { type: 'button', class: 'danger m-wide', id: 'signout', onclick: onSignOut }, icon('logout'), 'Sign out'));
 }
