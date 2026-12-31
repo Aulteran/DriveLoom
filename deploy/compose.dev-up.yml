@@ -46,6 +46,7 @@ services:
       DRIVELOOM_OIDC_CLIENT_ID: ${DRIVELOOM_OIDC_CLIENT_ID:-}
       DRIVELOOM_OIDC_CLIENT_SECRET: ${DRIVELOOM_OIDC_CLIENT_SECRET:-}
       DRIVELOOM_OIDC_BUTTON_TEXT: ${DRIVELOOM_OIDC_BUTTON_TEXT:-}
+      DRIVELOOM_AVATAR_HOSTS: ${DRIVELOOM_AVATAR_HOSTS:-}
     # Published on the host's loopback only: the reverse proxy is the public entry.
     ports:
       - '127.0.0.1:${DRIVELOOM_PORT:-8080}:8080'
