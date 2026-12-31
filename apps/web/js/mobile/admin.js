@@ -10,7 +10,7 @@ import { render, state } from '../core.js';
 import { date, dateTime } from '../format.js';
 import { unitFields } from '../units.js';
 import { SECTIONS, API_KEYS_ADMIN_HELP, adminError, inviteLink, auditDetail, refreshInstance, smtpBody, oidcBody, resetModeText, registrationText, buttonTextField } from '../views/admin.js';
-import { MODE_LABEL, signInButtonText } from '../sign-in.js';
+import { modeLabel, signInButtonText } from '../sign-in.js';
 import { openSheet } from './sheet.js';
 import { page, row, staticRow, avatar, pill, action, confirmSheet, withFreshSignIn, sheetForm, copyField } from './kit.js';
 import { loadInto, emptyState } from './states.js';
@@ -28,7 +28,7 @@ function userSheet(u) {
         h('div', {}, h('dt', {}, 'Joined'), h('dd', {}, date(u.createdAt))),
         h('div', {}, h('dt', {}, 'Vehicles owned'), h('dd', {}, String(u.ownedVehicleCount))),
         h('div', {}, h('dt', {}, 'Status'), h('dd', {}, active ? 'Active' : 'Disabled')),
-        h('div', {}, h('dt', {}, 'Sign-in'), h('dd', {}, MODE_LABEL[u.signInMode]))),
+        h('div', {}, h('dt', {}, 'Sign-in'), h('dd', {}, modeLabel(u.signInMode)))),
       h('div', { class: 'field' }, h('label', { for: 'm-user-role' }, 'Role'), role),
       adminAction('Save role', async () => {
         if (role.value === u.instanceRole) return 'No change.';

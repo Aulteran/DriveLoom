@@ -173,7 +173,7 @@ test('sign-in modes in the browser', { skip, timeout: 420_000 }, async (t: TestC
 
           // Nothing passwordless is possible yet, and each choice says why.
           let form = await picker(p, v.phone);
-          for (const label of ['Passkey only', 'Identity provider only', 'Passkey or identity provider']) assert.equal(await radio(form, label).isDisabled(), true, `${label} is blocked`);
+          for (const label of ['Passkey only', 'Pocket ID only', 'Passkey or Pocket ID']) assert.equal(await radio(form, label).isDisabled(), true, `${label} is blocked`);
           await form.getByText('Add a passkey first.', { exact: true }).waitFor();
           await form.getByText('Link Pocket ID first.', { exact: true }).waitFor();
           assert.equal(await form.getByRole('button', { name: 'Change sign-in method' }).isDisabled(), true);
@@ -225,8 +225,8 @@ test('sign-in modes in the browser', { skip, timeout: 420_000 }, async (t: TestC
           assert.equal(await p.getByRole('button', { name: 'Set up' }).count(), 0, 'no authenticator setup');
           // Provider only needs a confirmation this mode does not accept, so it says how to get there.
           form = await picker(p, v.phone);
-          assert.equal(await radio(form, 'Identity provider only').isDisabled(), true);
-          await form.getByText(/Switch to “Passkey or identity provider” first/).waitFor();
+          assert.equal(await radio(form, 'Pocket ID only').isDisabled(), true);
+          await form.getByText(/Switch to “Passkey or Pocket ID” first/).waitFor();
           if (v.phone) await p.keyboard.press('Escape');
 
           // A passwordless account can do what needs a recent sign-in: here, create an API key.
@@ -244,20 +244,20 @@ test('sign-in modes in the browser', { skip, timeout: 420_000 }, async (t: TestC
           await shown.getByRole('button', { name: 'I have stored it' }).click();
           skewMs = 0;
 
-          // Passkey or identity provider, then provider only: that one leaves the page and waits for a click.
+          // Passkey or Pocket ID, then provider only: that one leaves the page and waits for a click.
           await security(p);
-          await startSwitch(p, v.phone, 'Passkey or identity provider');
+          await startSwitch(p, v.phone, 'Passkey or Pocket ID');
           await prompt(p).getByRole('button', { name: 'Confirm with passkey' }).click();
-          await toast(p, 'Sign-in method changed to “Passkey or identity provider”.');
+          await toast(p, 'Sign-in method changed to “Passkey or Pocket ID”.');
           await security(p);
-          await startSwitch(p, v.phone, 'Identity provider only');
+          await startSwitch(p, v.phone, 'Pocket ID only');
           ask = prompt(p);
           assert.equal(await ask.getByRole('button', { name: 'Confirm with passkey' }).count(), 0);
           const before = puts.length;
           await ask.getByRole('button', { name: 'Confirm with Pocket ID' }).click();
-          await p.getByText('Confirmed. Press “Finish switching” to change to “Identity provider only”.').waitFor();
+          await p.getByText('Confirmed. Press “Finish switching” to change to “Pocket ID only”.').waitFor();
           form = await picker(p, v.phone);
-          assert.equal(await radio(form, 'Identity provider only').isChecked(), true, 'the waiting choice is preselected');
+          assert.equal(await radio(form, 'Pocket ID only').isChecked(), true, 'the waiting choice is preselected');
           const finish = form.getByRole('button', { name: 'Finish switching' });
           await finish.waitFor();
           await p.waitForLoadState('networkidle');
@@ -265,7 +265,7 @@ test('sign-in modes in the browser', { skip, timeout: 420_000 }, async (t: TestC
           assert.equal(await modeOf(email), 'passkey_or_oidc');
           assert.equal(await p.evaluate('sessionStorage.getItem("driveloom.sign-in-pending")'), null);
           await finish.click();
-          await toast(p, 'Sign-in method changed to “Identity provider only”.');
+          await toast(p, 'Sign-in method changed to “Pocket ID only”.');
           assert.equal(await modeOf(email), 'oidc');
 
           // With the provider only, a recent sign-in comes from the provider, and the action is not replayed.
@@ -295,7 +295,7 @@ test('sign-in modes in the browser', { skip, timeout: 420_000 }, async (t: TestC
           await db.pool.query('DELETE FROM rate_limits');
           await security(p);
           form = await picker(p, v.phone);
-          await form.locator('label', { has: p.locator('strong', { hasText: 'Password, passkey or identity provider' }) }).click();
+          await form.locator('label', { has: p.locator('strong', { hasText: 'Password, passkey or Pocket ID' }) }).click();
           await form.getByRole('button', { name: 'Change sign-in method' }).click();
           // The session may need confirming first; only the provider is offered.
           const needs = prompt(p);
@@ -304,7 +304,7 @@ test('sign-in modes in the browser', { skip, timeout: 420_000 }, async (t: TestC
             await needs.getByRole('button', { name: 'Confirm with Pocket ID' }).click();
             await p.getByText('Confirmed. Make your change again.').waitFor();
             form = await picker(p, v.phone);
-            await form.locator('label', { has: p.locator('strong', { hasText: 'Password, passkey or identity provider' }) }).click();
+            await form.locator('label', { has: p.locator('strong', { hasText: 'Password, passkey or Pocket ID' }) }).click();
             await form.getByRole('button', { name: 'Change sign-in method' }).click();
           }
           await toast(p, 'You can now add a password.');

@@ -163,7 +163,7 @@ function modeSheet(account, pending) {
         if (navigator.onLine === false) throw new Error(OFFLINE_SAVE);
         const out = await si.switchSignInMode(mode, {
           account, returned, fresh: withFreshSignIn,
-          confirm: (m, lines) => confirmSheet({ title: 'Switch to passwordless?', text: `${si.MODE_LABEL[m]}. ${lines.join(' ')}`, confirm: 'Continue' }),
+          confirm: (m, lines) => confirmSheet({ title: 'Switch to passwordless?', text: `${si.modeLabel(m)}. ${lines.join(' ')}`, confirm: 'Continue' }),
           ask: reauthSheet,
         });
         if (!out) return;
@@ -184,7 +184,7 @@ function signInSection(account, pending) {
   return h('section', { class: 'm-sec', 'aria-labelledby': 'm-si-h' },
     h('h2', { class: 'm-label', id: 'm-si-h' }, 'How you sign in'),
     h('ul', { class: 'm-group m-list' }, [
-      row({ onclick: () => modeSheet(account, pending), icon: 'shield', label: 'Sign-in method', sub: si.MODE_LABEL[account.signInMode] }),
+      row({ onclick: () => modeSheet(account, pending), icon: 'shield', label: 'Sign-in method', sub: si.modeLabel(account.signInMode) }),
       passwordless
         ? staticRow({ avatar: icon('key'), label: 'Password', sub: si.NOT_WHILE_PASSWORDLESS })
         : row({ onclick: () => passwordSheet(c), icon: 'key', label: 'Password', sub: c.password ? 'Change or remove your password' : 'Not set: add one', trail: pill(c.password ? 'On' : 'Off', c.password ? 'good' : '') }),

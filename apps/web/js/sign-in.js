@@ -8,17 +8,20 @@ import { state } from './core.js';
 import { PENDING_MODE_KEY } from './local.js';
 
 export const MODES = ['any', 'passkey', 'oidc', 'passkey_or_oidc'];
-export const MODE_LABEL = {
-  any: 'Password, passkey or identity provider',
-  passkey: 'Passkey only',
-  oidc: 'Identity provider only',
-  passkey_or_oidc: 'Passkey or identity provider',
-};
-
 /** The configured name of the provider, from a button label such as "Sign in with Pocket ID"; null when there is none. */
 export function providerName(instance = state.instance) {
   const name = /^sign in with (.+?)\.?$/i.exec(instance?.oidc_button_text ?? '')?.[1];
   return name && !/identity provider$/i.test(name) ? name : null;
+}
+/** A mode's name, with the configured provider name when there is one. */
+export function modeLabel(mode, instance = state.instance) {
+  const name = providerName(instance);
+  return {
+    any: `Password, passkey or ${name ?? 'identity provider'}`,
+    passkey: 'Passkey only',
+    oidc: `${name ?? 'Identity provider'} only`,
+    passkey_or_oidc: `Passkey or ${name ?? 'identity provider'}`,
+  }[mode];
 }
 const provider = () => providerName() ?? 'your identity provider';
 
@@ -63,7 +66,7 @@ export function modeBlocked(account, mode, instance = state.instance) {
   if (mode === 'passkey_or_oidc' && !have.passkey && !have.oidc) return instance?.oidc ? `Add a passkey or link ${provider()} first.` : 'Add a passkey first.';
   const m = reauthMethods(account, instance, mode);
   // The server only accepts a confirmation the current mode allows.
-  if (!m.passkey && !m.oidc) return `Switch to “${MODE_LABEL.passkey_or_oidc}” first, so you can confirm with ${mode === 'passkey' ? 'a passkey' : provider()}.`;
+  if (!m.passkey && !m.oidc) return `Switch to “${modeLabel('passkey_or_oidc', instance)}” first, so you can confirm with ${mode === 'passkey' ? 'a passkey' : provider()}.`;
   return null;
 }
 
@@ -106,7 +109,7 @@ export async function switchSignInMode(mode, { account, confirm, ask, fresh, ret
 }
 
 /** What to say after a switch. */
-export const switchedMessage = (mode) => (mode === 'any' ? 'Passwords are allowed again.' : `Sign-in method changed to “${MODE_LABEL[mode]}”.`);
+export const switchedMessage = (mode) => (mode === 'any' ? 'Passwords are allowed again.' : `Sign-in method changed to “${modeLabel(mode)}”.`);
 
 // ---------- the identity provider round trip ----------
 function setPending(mode) {
@@ -200,7 +203,7 @@ export function modePicker({ account, pending = null, apply, buttonClass = '' })
     const input = h('input', { type: 'radio', name: 'mode', id, value: mode, checked: mode === chosen, disabled: !!blocked, 'aria-labelledby': `${id}-t`, 'aria-describedby': `${id}-d` });
     return h('label', { class: `si-mode${blocked ? ' si-blocked' : ''}`, for: id }, input,
       h('span', { class: 'si-mode-text' },
-        h('strong', { id: `${id}-t` }, MODE_LABEL[mode], mode === current ? h('span', { class: 'si-current' }, ' (current)') : null),
+        h('strong', { id: `${id}-t` }, modeLabel(mode), mode === current ? h('span', { class: 'si-current' }, ' (current)') : null),
         h('span', { class: 'si-hint', id: `${id}-d` }, modeSentence(mode), blocked ? h('span', { class: 'si-reason' }, ` ${blocked}`) : null)));
   });
   const box = errorBox();
@@ -256,7 +259,7 @@ export function arrival(query) {
   const waiting = takePending(); // read once, and dropped on an error too
   const pending = confirmed && !error ? waiting : null;
   const notice = error ? { error: true, text: RETURN_ERRORS[error] ?? `That did not complete (${error}).` }
-    : pending ? { text: `Confirmed. Press “Finish switching” to change to “${MODE_LABEL[pending]}”.` }
+    : pending ? { text: `Confirmed. Press “Finish switching” to change to “${modeLabel(pending)}”.` }
       : confirmed ? { text: 'Confirmed. Make your change again.' }
         : { text: 'Your identity provider is linked.' };
   // The waiting choice is handed out once; a later redraw must not bring it back.

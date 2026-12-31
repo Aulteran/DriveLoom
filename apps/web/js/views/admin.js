@@ -6,7 +6,7 @@ import { date, dateTime } from '../format.js';
 import { withFreshSignIn } from './settings.js';
 import { unitFields } from '../units.js';
 import { icon } from '../icons.js';
-import { MODE_LABEL, signInButtonText } from '../sign-in.js';
+import { modeLabel, signInButtonText } from '../sign-in.js';
 
 export const SECTIONS = [['users', 'Accounts', 'users'], ['invites', 'Invitations', 'mail'], ['units', 'Default units', 'sliders'], ['modules', 'Modules', 'sliders'], ['apikeys', 'API keys', 'key'], ['email', 'Email', 'mail'], ['signin', 'Single sign-on', 'key'], ['audit', 'Audit log', 'list']];
 
@@ -55,7 +55,7 @@ async function users() {
               return 'Account disabled.';
             })
             : act('Enable', async () => { await withFreshSignIn(() => put(`/v1/admin/users/${u.id}/status`, { status: 'active' })); return 'Account enabled.'; })),
-        h('td', { class: 'si-cell' }, h('div', { class: 'small' }, MODE_LABEL[u.signInMode]),
+        h('td', { class: 'si-cell' }, h('div', { class: 'small' }, modeLabel(u.signInMode)),
           u.id === me || u.signInMode === 'any' ? null : act('Reset sign-in method', async () => {
             if (!(await confirmDialog(`Reset the sign-in method for ${u.email}?`, 'Reset', true, 'Cancel', resetModeText()))) return false;
             await withFreshSignIn(() => post(`/v1/admin/users/${u.id}/sign-in-mode/reset`));

@@ -49,7 +49,7 @@ function switchDialog(mode, lines) {
     let ok = false;
     const d = h('dialog', { 'aria-labelledby': 'si-switch-h' },
       h('h2', { id: 'si-switch-h' }, 'Switch to passwordless?'),
-      h('p', {}, h('strong', {}, si.MODE_LABEL[mode])),
+      h('p', {}, h('strong', {}, si.modeLabel(mode))),
       lines.map((l) => h('p', {}, l)),
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'danger', onclick: () => { ok = true; d.close(); } }, 'Continue'),
@@ -142,7 +142,7 @@ function signInPanel(account, pending) {
   const passwordless = account.signInMode !== 'any';
   return h('section', { class: 'panel', id: 'sign-in', 'aria-labelledby': 'si-h' },
     h('h2', { id: 'si-h' }, 'How you sign in'),
-    h('p', {}, h('strong', {}, si.MODE_LABEL[account.signInMode]), '. ', h('span', { class: 'muted' }, si.modeSentence(account.signInMode))),
+    h('p', {}, h('strong', {}, si.modeLabel(account.signInMode)), '. ', h('span', { class: 'muted' }, si.modeSentence(account.signInMode))),
     passwordPart(c, passwordless),
     passkeyPart(c), oidcPart(c),
     h('div', { class: 'si-part' }, si.modePicker({
