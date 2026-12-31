@@ -277,7 +277,7 @@ paths:
       operationId: setAvatarSource
       tags: [auth]
       summary: 'Choose initials, Gravatar or your sign-in provider''s picture'
-      description: 'Session only. `none` deletes any stored picture at once, never contacts another server and is not rate limited. `gravatar` and `provider` fetch the picture now; when that fails nothing changes (`502 avatar_fetch_failed`). Choosing the current source again refreshes it. `gravatar` sends a SHA-256 hash of the account email to Gravatar; nothing is sent unless it is chosen. 10 fetching changes per 10 minutes.'
+      description: 'Session only. `none` deletes any stored picture at once, never contacts another server and is not rate limited. `gravatar` and `provider` fetch the picture now; when that fails nothing changes (`502 avatar_fetch_failed`). Choosing the current source again refreshes it. Fetched pictures are checked again daily, and the provider''s also at every sign-in with it. `gravatar` sends a SHA-256 hash of the account email to Gravatar; nothing is sent unless it is chosen. 10 fetching changes per 10 minutes.'
       requestBody:
         required: true
         content:

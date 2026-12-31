@@ -316,7 +316,7 @@ test('the claim is stored for linked identities on every kind of sign-in, and on
   assert.equal((await identities(h, created.kind === 'login' ? created.signIn.userId : ''))[0].picture_url, 'https://idp.test/new.png');
   assert.equal(h.avatar.calls.length, 0, 'nothing is fetched for someone who has not chosen it');
 
-  // Chosen: fetched from the issuer now, and again when the URL changes.
+  // Chosen: fetched from the issuer now, and again at every sign-in.
   h.avatar.respond = ok(PIC);
   const chosen = await choosing(h, u.p, 'provider');
   assert.deepEqual([chosen.source, chosen.version, chosen.providerAvailable], ['provider', versionOf(PIC), true]);
@@ -324,16 +324,19 @@ test('the claim is stored for linked identities on every kind of sign-in, and on
   claim(h, 'https://idp.test/two.png');
   await trip(h, 'login', null);
   await avatarsIdle();
-  assert.equal(h.avatar.calls.length, 1, 'unchanged and not due');
+  assert.equal(h.avatar.calls.length, 2, 'asked again at sign-in');
   h.avatar.respond = ok(PIC2);
   claim(h, 'https://idp.test/three.png');
   await trip(h, 'login', null);
   await avatarsIdle();
   assert.equal((await stored(h, u.userId)).version, versionOf(PIC2));
-  h.clock.t += 25 * HOUR;
+  // Pocket ID keeps one URL per person: a new picture behind it arrives at the next sign-in, long before the daily check.
+  h.avatar.respond = ok(PIC);
+  h.clock.t += HOUR;
   await trip(h, 'login', null);
   await avatarsIdle();
-  assert.equal(h.avatar.calls.length, 3, 'due again');
+  assert.equal((await stored(h, u.userId)).version, versionOf(PIC));
+  assert.equal(h.avatar.calls.length, 4);
   assert.ok(!h.avatar.calls.some((c) => c.url.includes('gravatar')));
 }));
 

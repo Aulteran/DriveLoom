@@ -277,13 +277,10 @@ export async function captureProviderPicture(ctx: AuthContext, claims: OidcClaim
   try {
     const url = pictureClaim(claims.picture);
     if (!url) return; // a missing claim keeps what was stored
-    const before = (await providerIdentity(ctx, ctx.db, userId))?.url;
     const seen = await ctx.db.query('UPDATE oidc_identities SET picture_url = $4, picture_seen_at = $5 WHERE issuer = $1 AND subject = $2 AND user_id = $3',
       [claims.issuer, claims.subject, userId, url, ctx.now()]);
-    const row = seen.rowCount ? await storedRow(ctx.db, userId) : undefined;
-    if (row?.source !== 'provider') return;
-    const changed = (await providerIdentity(ctx, ctx.db, userId))?.url !== before;
-    if (!changed && row.next_check_at && row.next_check_at > ctx.now()) return;
+    if (!seen.rowCount || (await storedRow(ctx.db, userId))?.source !== 'provider') return;
+    // Asked again at every sign-in, due or not: providers such as Pocket ID keep one URL per person, so a new picture does not show in the claim.
     // Due from now, so the sweep picks it up if this process stops first.
     await ctx.db.query("UPDATE user_avatars SET next_check_at = $2 WHERE user_id = $1 AND source = 'provider'", [userId, ctx.now()]);
     const job: Promise<void> = refreshAvatar(ctx, userId)

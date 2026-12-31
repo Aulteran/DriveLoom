@@ -985,7 +985,7 @@ A person's picture is shown only to themselves, instance administrators, accepte
 | --- | --- |
 | `GET /v1/users/{userId}/avatar` | The picture. `404 avatar_not_found` for no picture, no permission or no such person. `?v=<avatarVersion>` allows a day of private caching. |
 | `PUT /v1/auth/avatar/image` | Upload a JPEG, PNG or WebP body (5 MiB, 2048 pixels a side; metadata is removed). 30 per hour. |
-| `PUT /v1/auth/avatar` | Body `{ "source": "none" }`, `"gravatar"` or `"provider"`. `none` deletes the picture. `gravatar` is opt-in and sends a hash of your email to Gravatar. `409 avatar_unavailable` without a provider picture, `502 avatar_fetch_failed` (nothing changed), `409 avatar_changed` if another change overtook this one. 10 fetching changes per 10 minutes. |
+| `PUT /v1/auth/avatar` | Body `{ "source": "none" }`, `"gravatar"` or `"provider"`. `none` deletes the picture. `gravatar` is opt-in and sends a hash of your email to Gravatar. Fetched pictures are checked again daily, and the provider's also at every sign-in with it. `409 avatar_unavailable` without a provider picture, `502 avatar_fetch_failed` (nothing changed), `409 avatar_changed` if another change overtook this one. 10 fetching changes per 10 minutes. |
 
 #### Vehicle management, membership and personal settings
 
