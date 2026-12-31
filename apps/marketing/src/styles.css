@@ -332,6 +332,7 @@ main { max-width: var(--wide); margin: 0 auto; padding: 0 20px; }
 .app .dash > .panel { margin: 0; grid-column: span 6; min-width: 0; }
 .app .dash > .wide { grid-column: span 8; }
 .app .dash > .narrow { grid-column: span 4; }
+.app .dash + p { margin-top: 14px; }
 .app .glance { list-style: none; margin: 0; padding: 0; }
 .app .glance li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
 .app .glance li:first-child { border-top: 0; }
