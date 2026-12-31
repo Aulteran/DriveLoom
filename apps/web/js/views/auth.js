@@ -3,10 +3,17 @@ import { get, post, setCsrf, passkeysSupported, getPasskey } from '../api.js';
 import { h, form, field } from '../ui.js';
 import { go, refreshSession, state } from '../core.js';
 import { unitFields, readUnits } from '../units.js';
+import { signInButtonText } from '../sign-in.js';
+import { aboutLink } from '../about.js';
 
 const ERRORS = {
   oidc_link_required: 'An account with this email already exists. Sign in with your password, then link your identity provider under Settings → Security.',
   registration_closed: 'Registration is closed on this instance. Ask an administrator for an invitation.',
+  sign_in_method_not_allowed: 'This account does not allow that sign-in method. Use your passkey.',
+  oidc_denied: 'The identity provider reported an error. Please try again.',
+  oidc_failed: 'The answer from the identity provider could not be checked. Please try again.',
+  oidc_state_invalid: 'That sign-in attempt expired. Please start again.',
+  oidc_email_unverified: 'Your identity provider did not supply a verified email address.',
 };
 
 // Which second step the pending sign-in needs; kept in memory only.
@@ -22,7 +29,8 @@ async function signedIn(result) {
 function shell(title, subtitle, ...body) {
   return h('div', { class: 'narrow' },
     h('div', { class: 'auth-brand' }, h('img', { src: '/icon.svg', alt: '', width: 52, height: 52 }), h('div', {}, h('strong', {}, 'DriveLoom'), h('span', {}, 'Self-hosted fuel tracker'))),
-    h('div', { class: 'panel' }, h('h1', {}, title), subtitle ? h('p', { class: 'muted' }, subtitle) : null, ...body));
+    h('div', { class: 'panel' }, h('h1', {}, title), subtitle ? h('p', { class: 'muted' }, subtitle) : null, ...body),
+    h('p', { class: 'about-foot' }, aboutLink()));
 }
 
 export async function authView(kind, query) {
@@ -43,7 +51,7 @@ function signInView(info, query) {
     }));
   }
   if (info.oidc) {
-    alt.push(form({}, h('button', { class: 'secondary', type: 'submit', style: 'width:100%;justify-content:center' }, 'Sign in with your identity provider'), async () => {
+    alt.push(form({}, h('button', { class: 'secondary', type: 'submit', style: 'width:100%;justify-content:center' }, signInButtonText(info)), async () => {
       location.assign((await post('/v1/auth/oidc/start', { mode: 'login' })).authorization_url);
     }));
   }
@@ -57,7 +65,7 @@ function signInView(info, query) {
     alt.length ? h('div', { class: 'stack', style: 'margin-top:16px' }, alt) : null,
     h('p', { class: 'small', style: 'margin-top:16px' },
       info.email_recovery ? h('a', { href: '#/recover' }, 'Forgot your password?') : h('span', { class: 'muted' }, 'Lost access? Ask your administrator to reset your password.'),
-      ' · ', h('a', { href: '#/register' }, info.registration === 'open' ? 'Create an account' : 'Have an invitation?')));
+      ' · ', h('a', { href: '#/register' }, info.registration === 'open' || info.registration === 'oidc' ? 'Create an account' : 'Have an invitation?')));
 }
 
 function registerView(info, query) {
@@ -80,8 +88,11 @@ function registerView(info, query) {
     return Object.keys(diff).length ? diff : undefined;
   };
   const passwordForm = info.password_login !== false;
-  // With an identity provider, the account can also be created through it: the administrator on an empty instance, or anyone while registration is open.
-  const viaOidc = info.oidc && (setup || info.registration === 'open')
+  // With an identity provider, the account can also be created through it: the administrator on an empty instance, or anyone while registration is open or provider-only.
+  const providerOnly = !setup && info.registration === 'oidc';
+  // Where both are offered, provider-only registration leads with the provider.
+  const providerFirst = providerOnly && info.password_login !== false;
+  const viaOidc = info.oidc && (setup || info.registration === 'open' || providerOnly)
     ? form({}, [
       setup && info.setup_token_required ? field('Setup token', h('input', { name: 'setup_token', required: true, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', autocorrect: 'off' }), 'Set by the operator in DRIVELOOM_SETUP_TOKEN.') : null,
       h('button', { class: 'secondary', type: 'submit', style: 'width:100%;justify-content:center' }, setup ? 'Set up with your identity provider' : 'Sign up with your identity provider'),
@@ -89,11 +100,17 @@ function registerView(info, query) {
       location.assign((await post('/v1/auth/oidc/start', { mode: 'login', setup_token: v.setup_token || undefined, units: chosenUnits() })).authorization_url);
     })
     : null;
+  // Provider-only: one set of units for both ways in, above the provider button so the choice is not missed.
+  const unitsFirst = providerFirst && !!viaOidc;
   const view = shell(setup ? 'Set up this instance' : 'Create your account',
-    setup ? 'No account exists yet. The account you create now is the administrator.' : info.registration === 'open' ? null : 'Registration is by invitation on this instance.',
+    setup ? 'No account exists yet. The account you create now is the administrator.' : info.registration === 'open' ? null
+      : providerOnly ? 'New accounts are created through your identity provider. With an invitation, you can set a password instead.' : 'Registration is by invitation on this instance.',
+    // Provider-only: the way in that works for everyone comes first.
+    providerFirst && viaOidc ? h('div', { class: 'stack si-provider-first' }, unitsBlock, viaOidc) : null,
+    providerFirst ? h('h2', { class: 'si-invited' }, 'Have an invitation?') : null,
     passwordForm ? form({}, [
       // Two columns on wide screens (account | units); stacked on phones.
-      h('div', { class: 'auth-split' },
+      h('div', { class: unitsFirst ? null : 'auth-split' },
         h('div', {}, [
       field('Name', h('input', { name: 'display_name', autocomplete: 'name', maxlength: 80, autocapitalize: 'words', enterkeyhint: 'next' })),
       field('Email', h('input', { name: 'email', type: 'email', autocomplete: 'username', required: true, autocapitalize: 'none', spellcheck: 'false', autocorrect: 'off', enterkeyhint: 'next' })),
@@ -101,7 +118,7 @@ function registerView(info, query) {
       info.setup_token_required ? field('Setup token', h('input', { name: 'setup_token', required: true, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', autocorrect: 'off' }), 'Set by the operator in DRIVELOOM_SETUP_TOKEN.') : null,
       !setup && info.registration !== 'open' ? field('Invitation code', h('input', { name: 'invite_token', required: true, value: invite, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', autocorrect: 'off' })) : null,
         ]),
-        unitsBlock),
+        unitsFirst ? null : unitsBlock),
       h('button', { type: 'submit', style: 'width:100%;justify-content:center' }, setup ? 'Create administrator account' : 'Create account'),
     ], async (v, el) => {
       const body = { email: v.email, password: v.password, display_name: v.display_name || undefined, setup_token: v.setup_token || undefined, invite_token: v.invite_token || undefined, units: chosenUnits() };
@@ -113,9 +130,9 @@ function registerView(info, query) {
       }
       await signedIn(await post('/v1/auth/login', { email: v.email, password: v.password }));
     }) : (viaOidc ? unitsBlock : null),
-    viaOidc ? h('div', { class: 'stack', style: 'margin-top:16px' }, viaOidc) : null,
+    viaOidc && !providerFirst ? h('div', { class: 'stack', style: 'margin-top:16px' }, viaOidc) : null,
     h('p', { class: 'small', style: 'margin-top:16px' }, h('a', { href: '#/signin' }, 'Already have an account? Sign in')));
-  if (passwordForm) view.classList.add('narrow-wide');
+  if (passwordForm && !unitsFirst) view.classList.add('narrow-wide');
   return view;
 }
 

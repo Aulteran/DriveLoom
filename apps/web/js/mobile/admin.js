@@ -9,7 +9,8 @@ import { icon } from '../icons.js';
 import { render, state } from '../core.js';
 import { date, dateTime } from '../format.js';
 import { unitFields } from '../units.js';
-import { SECTIONS, API_KEYS_ADMIN_HELP, adminError, inviteLink, auditDetail, refreshInstance, smtpBody, oidcBody } from '../views/admin.js';
+import { SECTIONS, API_KEYS_ADMIN_HELP, adminError, inviteLink, auditDetail, refreshInstance, smtpBody, oidcBody, resetModeText, registrationText, buttonTextField } from '../views/admin.js';
+import { modeLabel, signInButtonText } from '../sign-in.js';
 import { openSheet } from './sheet.js';
 import { page, row, staticRow, avatar, pill, action, confirmSheet, withFreshSignIn, sheetForm, copyField } from './kit.js';
 import { loadInto, emptyState } from './states.js';
@@ -26,23 +27,30 @@ function userSheet(u) {
       h('dl', { class: 'm-group m-facts' },
         h('div', {}, h('dt', {}, 'Joined'), h('dd', {}, date(u.createdAt))),
         h('div', {}, h('dt', {}, 'Vehicles owned'), h('dd', {}, String(u.ownedVehicleCount))),
-        h('div', {}, h('dt', {}, 'Status'), h('dd', {}, active ? 'Active' : 'Disabled'))),
+        h('div', {}, h('dt', {}, 'Status'), h('dd', {}, active ? 'Active' : 'Disabled')),
+        h('div', {}, h('dt', {}, 'Sign-in'), h('dd', {}, modeLabel(u.signInMode)))),
       h('div', { class: 'field' }, h('label', { for: 'm-user-role' }, 'Role'), role),
       adminAction('Save role', async () => {
         if (role.value === u.instanceRole) return 'No change.';
-        await put(`/v1/admin/users/${u.id}/role`, { role: role.value });
+        await withFreshSignIn(() => put(`/v1/admin/users/${u.id}/role`, { role: role.value }));
         s.close(); render();
         return 'Role changed.';
       }, { cls: 'm-wide' }),
+      u.signInMode === 'any' ? null : adminAction('Reset sign-in method', async () => {
+        if (!(await confirmSheet({ title: `Reset the sign-in method for ${u.email}?`, text: resetModeText(), confirm: 'Reset' }))) return false;
+        await withFreshSignIn(() => post(`/v1/admin/users/${u.id}/sign-in-mode/reset`));
+        s.close(); render();
+        return 'Sign-in method reset.';
+      }, { cls: 'secondary m-wide' }),
       h('div', { class: 'm-sheet-actions m-stack' }, active
         ? adminAction('Disable account', async () => {
           if (!(await confirmSheet({ title: `Disable ${u.email}?`, text: 'They are signed out everywhere and cannot sign in until re-enabled.', confirm: 'Disable account' }))) return false;
-          await put(`/v1/admin/users/${u.id}/status`, { status: 'disabled' });
+          await withFreshSignIn(() => put(`/v1/admin/users/${u.id}/status`, { status: 'disabled' }));
           s.close(); render();
           return 'Account disabled.';
         }, { cls: 'danger m-wide' })
         : adminAction('Enable account', async () => {
-          await put(`/v1/admin/users/${u.id}/status`, { status: 'active' });
+          await withFreshSignIn(() => put(`/v1/admin/users/${u.id}/status`, { status: 'active' }));
           s.close(); render();
           return 'Account enabled.';
         }, { cls: 'secondary m-wide' })),
@@ -81,9 +89,7 @@ function inviteSheet() {
   const body = h('div', {});
   const s = openSheet({ title: 'Invite someone', content: body, onClose: () => render() });
   body.append(
-    h('p', { class: 'm-sheet-text' }, state.instance.registration === 'open'
-      ? 'Registration is open on this server, so anyone can sign up. Invitations matter when it is closed.'
-      : 'Registration is closed. Only people with an invitation can create an account.'),
+    h('p', { class: 'm-sheet-text' }, registrationText()),
     sheetForm([
       field('Email (optional)', h('input', { name: 'email', type: 'email', inputmode: 'email', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', autocorrect: 'off' }), 'Leave empty for an invitation anyone with the link can use once.'),
       field('Valid for', select('days', [['1', '1 day'], ['7', '7 days'], ['30', '30 days']], '7')),
@@ -210,7 +216,7 @@ function signin(c) {
   const redirect = copyField('Redirect URI', c.redirectUri, { hint: 'Register this exact address with your identity provider.' });
   if (c.source === 'env') {
     return h('div', { class: 'm-group m-pad m-stack' }, badge, intro, envNotice('Single sign-on', 'DRIVELOOM_OIDC_ISSUER, DRIVELOOM_OIDC_CLIENT_ID and DRIVELOOM_OIDC_CLIENT_SECRET'),
-      h('dl', { class: 'm-facts m-facts-flat' }, h('div', {}, h('dt', {}, 'Provider'), h('dd', {}, c.issuer)), h('div', {}, h('dt', {}, 'Client ID'), h('dd', {}, c.clientId))),
+      h('dl', { class: 'm-facts m-facts-flat' }, h('div', {}, h('dt', {}, 'Provider'), h('dd', {}, c.issuer)), h('div', {}, h('dt', {}, 'Client ID'), h('dd', {}, c.clientId)), h('div', {}, h('dt', {}, 'Sign-in button label'), h('dd', {}, c.buttonText || signInButtonText({})))),
       redirect, probe('Check the provider', '/v1/admin/settings/oidc/test', (r) => `Provider reachable: ${r.issuer}`));
   }
   return h('div', { class: 'm-stack' },
@@ -222,6 +228,7 @@ function signin(c) {
       field('Issuer URL', h('input', { name: 'issuer', type: 'url', inputmode: 'url', value: c.issuer, required: true, maxlength: 512, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', autocorrect: 'off', placeholder: 'https://auth.example.com/application/o/driveloom/' }), 'An https address. DriveLoom reads the provider’s discovery document from it.'),
       field('Client ID', h('input', { name: 'clientId', value: c.clientId, required: true, maxlength: 255, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', autocorrect: 'off' })),
       field('Client secret', h('input', { name: 'clientSecret', type: 'password', autocomplete: 'new-password', maxlength: 1024, required: !c.hasClientSecret, placeholder: c.hasClientSecret ? 'Saved. Leave blank to keep it.' : '' })),
+      buttonTextField(c),
       h('button', { type: 'submit', class: 'm-wide' }, 'Save sign-on settings'),
       h('p', { class: 'm-note' }, 'Changing the issuer is refused while any account depends on the current provider and has no password or passkey. The client secret is stored encrypted and never shown again.'),
     ], async (v) => {

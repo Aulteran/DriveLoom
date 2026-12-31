@@ -7,8 +7,9 @@ import { requireInstanceAdmin } from '../identity.ts';
 import { isUuid, uuidv7 } from '../ids.ts';
 import type { Id } from '../types.ts';
 import { withTx } from '../db.ts';
-import { audit, normaliseEmail, rateLimit, type AuthContext } from '../auth/context.ts';
-import { Integrations, parseOidc, parseSmtp, sameIssuer } from './integrations.ts';
+import { audit, normaliseEmail, rateLimit, sameIssuer, type AuthContext } from '../auth/context.ts';
+import { Integrations, parseOidc, parseSmtp } from './integrations.ts';
+import { resetSignInMode } from '../auth/sign-in-mode.ts';
 import { randomToken, sha256Hex } from '../auth/crypto.ts';
 import { requireFresh, revokeAll } from '../auth/sessions.ts';
 import { getInstanceDefaults, parseUnits, setInstanceDefaults } from '../preferences.ts';
@@ -44,12 +45,13 @@ export function adminRoutes(ctx: AuthContext): Route[] {
   };
   /** Sensitive changes need a recent sign-in, like invitations do. */
   const sensitive = (r: HttpRequest) => { const p = admin(r); requireFresh(ctx, p); return p; };
-  /** Accounts whose only primary sign-in method is an OIDC identity from an issuer other than `keep`. */
+  /** Accounts that can sign in only with an OIDC identity, from an issuer other than `keep`: by their sign-in mode, or for want of anything else. */
   async function stranded(keep: string | null): Promise<number> {
     const { rows } = await ctx.db.query<{ issuer: string }>(
       `SELECT o.issuer FROM oidc_identities o JOIN users u ON u.id = o.user_id
-        WHERE u.status <> 'deleted' AND NOT EXISTS (SELECT 1 FROM password_credentials p WHERE p.user_id = o.user_id)
-          AND NOT EXISTS (SELECT 1 FROM passkeys k WHERE k.user_id = o.user_id)`);
+        WHERE u.status <> 'deleted' AND (u.sign_in_mode = 'oidc'
+          OR (NOT EXISTS (SELECT 1 FROM password_credentials p WHERE p.user_id = o.user_id)
+              AND NOT EXISTS (SELECT 1 FROM passkeys k WHERE k.user_id = o.user_id)))`);
     return rows.filter((x) => keep === null || !sameIssuer(x.issuer, keep)).length;
   }
   const strandedProblem = (n: number) => new HttpProblem(409, 'oidc_identities_in_use', 'Conflict', `${n} account${n === 1 ? '' : 's'} can sign in only through the current identity provider. Give them a password or passkey first.`);
@@ -69,10 +71,10 @@ export function adminRoutes(ctx: AuthContext): Route[] {
     { method: 'GET', path: '/v1/admin/users', async handler(r) {
       admin(r);
       const { rows } = await ctx.db.query(
-        `SELECT u.id, u.email, u.display_name, u.instance_role, u.status, u.created_at,
+        `SELECT u.id, u.email, u.display_name, u.instance_role, u.status, u.created_at, u.sign_in_mode,
                 (SELECT count(*)::int FROM vehicle_members m WHERE m.user_id = u.id AND m.role = 'owner') AS owned
            FROM users u WHERE u.status <> 'deleted' ORDER BY u.id`);
-      return { status: 200, body: { items: rows.map((u) => ({ id: u.id, email: u.email, displayName: u.display_name, instanceRole: u.instance_role, status: u.status, createdAt: u.created_at.toISOString(), ownedVehicleCount: u.owned })) } };
+      return { status: 200, body: { items: rows.map((u) => ({ id: u.id, email: u.email, displayName: u.display_name, instanceRole: u.instance_role, status: u.status, createdAt: u.created_at.toISOString(), ownedVehicleCount: u.owned, signInMode: u.sign_in_mode })) } };
     } },
     { method: 'PUT', path: '/v1/admin/users/:userId/status', async handler(r) {
       admin(r);
@@ -96,6 +98,15 @@ export function adminRoutes(ctx: AuthContext): Route[] {
       await change(r, async (tx, u) => {
         await tx.query('UPDATE users SET instance_role = $2 WHERE id = $1', [u.id, role]);
         await audit(tx, admin(r).userId, 'admin.role_changed', u.id, { from: u.instance_role, to: role }, ctx.now());
+      });
+      return { status: 204 };
+    } },
+    { method: 'POST', path: '/v1/admin/users/:userId/sign-in-mode/reset', async handler(r) {
+      await change(r, async (tx, u) => { // change() already holds the user row lock
+        const from = (await tx.query<{ sign_in_mode: string }>('SELECT sign_in_mode FROM users WHERE id = $1', [u.id])).rows[0]!.sign_in_mode;
+        if (from === 'any') throw new HttpProblem(409, 'sign_in_mode_unchanged', 'Conflict', 'This account already allows every sign-in method.');
+        await resetSignInMode(ctx, tx, u.id, 'admin_sign_in_mode_reset');
+        await audit(tx, admin(r).userId, 'admin.sign_in_mode_reset', u.id, { from }, ctx.now());
       });
       return { status: 204 };
     } },

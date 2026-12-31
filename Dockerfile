@@ -15,6 +15,12 @@ COPY apps/api/maintenance-presets ./maintenance-presets
 COPY apps/api/scripts/migrate.ts apps/api/scripts/backup.ts apps/api/scripts/auth-admin.ts ./scripts/
 COPY apps/web /app/apps/web
 
+# Which build this is, shown under About. Last, so a new commit does not
+# invalidate the dependency layers. Empty means a development build.
+ARG DRIVELOOM_BUILD_COMMIT=
+ARG DRIVELOOM_BUILD_DATE=
+ENV DRIVELOOM_BUILD_COMMIT=$DRIVELOOM_BUILD_COMMIT DRIVELOOM_BUILD_DATE=$DRIVELOOM_BUILD_DATE
+
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \

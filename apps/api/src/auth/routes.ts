@@ -12,6 +12,7 @@ import * as acct from './accounts.ts';
 import * as sess from './sessions.ts';
 import * as pk from './passkeys.ts';
 import * as oidc from './oidc.ts';
+import { changeSignInMode } from './sign-in-mode.ts';
 import { apiKeyRoutes } from './api-key-routes.ts';
 
 const OIDC_BINDING_COOKIE = 'dl_oidc';
@@ -87,6 +88,9 @@ export function authRoutes(ctx: AuthContext): Route[] {
       await acct.reauthenticate(ctx, requireSessionPrincipal(req.ctx), { password: b['password'], code: b['code'] }, meta(req));
       return ok();
     }),
+    r('POST', '/v1/auth/reauth/passkey/options', 'required', async (req) => ok(200, await pk.reauthOptions(ctx, requireSessionPrincipal(req.ctx)))),
+    r('POST', '/v1/auth/reauth/passkey/verify', 'required', async (req) => { await pk.reauthVerify(ctx, requireSessionPrincipal(req.ctx), body(req)['response']); return ok(); }),
+    r('PUT', '/v1/auth/sign-in-mode', 'required', async (req) => ok(200, await changeSignInMode(ctx, requireSessionPrincipal(req.ctx), body(req)['mode']))),
     r('PATCH', '/v1/auth/account', 'required', async (req) => {
       await acct.updateProfile(ctx, requireSessionPrincipal(req.ctx), { displayName: body(req)['display_name'] });
       return ok();
@@ -99,7 +103,10 @@ export function authRoutes(ctx: AuthContext): Route[] {
     r('GET', '/v1/auth/instance', 'none', async () => {
       const empty = !(await ctx.db.query('SELECT 1 FROM users LIMIT 1')).rowCount;
       return ok(200, {
-        registration: ctx.config.registration, password_login: ctx.config.passwordEnabled, oidc: !!ctx.oidc, email_recovery: !!ctx.mailer,
+        // Without a provider, provider-only registration admits no one: report it as closed.
+        registration: ctx.config.registration === 'oidc' && !ctx.oidc ? 'closed' : ctx.config.registration,
+        password_login: ctx.config.passwordEnabled, oidc: !!ctx.oidc, email_recovery: !!ctx.mailer,
+        oidc_button_text: ctx.oidc ? ctx.config.oidcButtonText ?? ctx.integrations?.oidcButtonText ?? null : null,
         needs_setup: empty, setup_token_required: empty && ctx.config.setupToken !== null,
         default_units: await getInstanceDefaults(ctx.db),
       });
@@ -157,7 +164,7 @@ export function authRoutes(ctx: AuthContext): Route[] {
     // --- OIDC ---
     r('POST', '/v1/auth/oidc/start', 'optional', async (req) => {
       const b = body(req);
-      const mode = b['mode'] === 'link' ? 'link' : 'login';
+      const mode = b['mode'] === 'link' || b['mode'] === 'reauth' ? b['mode'] : 'login';
       const out = await oidc.start(ctx, { mode, principal: sessionOrNull(req), setupToken: b['setup_token'], units: b['units'] }, meta(req));
       return { status: 200, body: { authorization_url: out.url }, headers: { 'set-cookie': cookie(ctx, OIDC_BINDING_COOKIE, out.binding, 600, '/v1/auth/oidc') } };
     }),
@@ -166,13 +173,18 @@ export function authRoutes(ctx: AuthContext): Route[] {
       const browser = /text\/html/.test(String(req.headers['accept'] ?? ''));
       const clear = clearCookie(ctx, OIDC_BINDING_COOKIE, '/v1/auth/oidc');
       let out: Awaited<ReturnType<typeof oidc.callback>>;
+      let page = 'signin';
+      const principal = sessionOrNull(req);
       try {
-        out = await oidc.callback(ctx, { query: req.query, binding: req.cookies[OIDC_BINDING_COOKIE], principal: sessionOrNull(req) }, meta(req));
+        out = await oidc.callback(ctx, { query: req.query, binding: req.cookies[OIDC_BINDING_COOKIE], principal, onMode: (m) => { if (m !== 'login' && principal) page = 'account'; } }, meta(req));
       } catch (e) {
         if (!browser || !(e instanceof HttpProblem)) throw e;
-        return { status: 303, headers: { location: `/#/signin?error=${encodeURIComponent(e.code)}`, 'set-cookie': clear } };
+        return { status: 303, headers: { location: `/#/${page}?error=${encodeURIComponent(e.code)}`, 'set-cookie': clear } };
       }
-      if (out.kind === 'linked') return browser ? { status: 303, headers: { location: '/#/account?linked=1', 'set-cookie': clear } } : { status: 200, body: { status: 'linked' }, headers: { 'set-cookie': clear } };
+      if (out.kind !== 'login') {
+        const status = out.kind === 'linked' ? 'linked' : 'reauthed';
+        return browser ? { status: 303, headers: { location: `/#/account?${status}=1`, 'set-cookie': clear } } : { status: 200, body: { status }, headers: { 'set-cookie': clear } };
+      }
       const res = sessionResult(ctx, out.signIn.session);
       res.headers = { 'set-cookie': [res.headers!['set-cookie'] as string, clear] };
       if (browser) return { status: 303, headers: { ...res.headers, location: '/#/' } };

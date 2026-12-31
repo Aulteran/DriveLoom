@@ -74,7 +74,7 @@ Add any of these under `app: environment:`.
 | Variable | Purpose |
 | --- | --- |
 | `DRIVELOOM_SETUP_TOKEN` | Required to create the first (admin) account. 16+ characters. |
-| `DRIVELOOM_REGISTRATION` | `closed` (default, invite only) or `open`. |
+| `DRIVELOOM_REGISTRATION` | `closed` (default, invite only), `open`, or `oidc`: new accounts are created through the identity provider (or an invitation). `oidc` with no provider behaves as `closed`. |
 | `DRIVELOOM_TRUSTED_PROXIES` | Proxy IPs/CIDRs whose `X-Forwarded-For` and `X-Forwarded-Proto` are trusted, e.g. `172.16.0.0/12`. API keys (`Authorization: Bearer`) are accepted only over HTTPS: through a trusted proxy that sends `X-Forwarded-Proto: https`, or from the local machine. |
 | `DRIVELOOM_PASSWORD_LOGIN` | `0` allows only OIDC and passkeys (needs OIDC configured). |
 | `DRIVELOOM_REQUIRE_EMAIL_VERIFICATION` | `1` requires verified email (needs SMTP). |
@@ -82,8 +82,11 @@ Add any of these under `app: environment:`.
 | `DRIVELOOM_SMTP_URL`, `DRIVELOOM_SMTP_FROM` | Outgoing email. |
 | `DRIVELOOM_DISABLE_SCHEDULER` | `1` stops the 15-minute background run that queues and sends maintenance reminder emails (Service module). |
 | `DRIVELOOM_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | OpenID Connect sign-in; callback `<origin>/v1/auth/oidc/callback`. |
+| `DRIVELOOM_OIDC_BUTTON_TEXT` | Label of the identity-provider sign-in button, up to 60 characters. Wins over the label saved in Administration. |
 
 SMTP and OpenID Connect can also be configured from the administrator pages in the app, with no environment variables at all.
+
+**Passwordless accounts:** each account can allow only passkeys, only the identity provider, or either. Someone locked out can be reset by another administrator, or on the server: `docker compose exec app node scripts/auth-admin.ts reset-mode <email>`. A reset sets no password. If `DRIVELOOM_PASSWORD_LOGIN=0` and the provider is unavailable, turn password sign-in back on first. Restoring a backup also restores the sign-in modes and password hashes it holds.
 
 **Backups:** `docker compose exec app node scripts/backup.ts create /tmp/dl.dl-backup`, then `docker compose cp app:/tmp/dl.dl-backup .`. Backup files never contain API keys, and restoring one clears every key on the target. A raw database snapshot (`pg_dump`, volume copy) does hold key hashes: invalidate or delete the `api_keys` rows before you share or expose it.
 
@@ -123,3 +126,7 @@ Pre-release: usable and tested, but a security review comes before the first tag
 ## License
 
 [AGPL-3.0-only](LICENSE). Bundled third-party assets keep their own terms; see [apps/marketing/ASSET-PROVENANCE.md](apps/marketing/ASSET-PROVENANCE.md).
+
+## API documentation
+
+The full API reference (authentication, API keys and permissions, every endpoint, imports, errors and rate limits) is in [API.md](API.md). Each running instance also serves interactive docs at `/docs` and the version-matched contract at `/openapi.yaml`.

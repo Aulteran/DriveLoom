@@ -8,6 +8,9 @@ export const RETURN_KEY = 'driveloom.return-to';
 /** The last account seen signed in here, so a saved return path is only given back to the same one. */
 export const ACCOUNT_KEY = 'driveloom.return-account';
 
+/** A sign-in mode switch waiting for the person to come back from the identity provider (this tab only). */
+export const PENDING_MODE_KEY = 'driveloom.sign-in-pending';
+
 /** Forget every fill-up draft in this tab (sign-out, session end). */
 export function clearFillUpDrafts() {
   try {
@@ -21,4 +24,8 @@ export function clearFillUpDrafts() {
 export function forgetReturn() { try { localStorage.removeItem(RETURN_KEY); } catch { /* nothing kept */ } }
 
 /** A deliberate sign-out: drafts and the saved return path go. */
-export function forgetSessionState() { clearFillUpDrafts(); forgetReturn(); }
+export function forgetSessionState() {
+  clearFillUpDrafts();
+  forgetReturn();
+  try { sessionStorage.removeItem(PENDING_MODE_KEY); } catch { /* nothing kept */ }
+}

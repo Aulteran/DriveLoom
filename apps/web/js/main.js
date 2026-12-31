@@ -7,6 +7,7 @@ import { mount, h, toast } from './ui.js';
 import { icon } from './icons.js';
 import { vehicleLabel, vehicleTitle } from './format.js';
 import { themeControl } from './theme.js';
+import { aboutLink } from './about.js';
 import { authView } from './views/auth.js';
 import { garageView, welcomeView } from './views/vehicles.js';
 import { vehicleView } from './views/vehicle.js';
@@ -52,7 +53,8 @@ function buildSidebar(route) {
       h('div', { class: 'who' },
         h('span', { class: 'avatar', 'aria-hidden': 'true' }, (who[0] ?? '?').toUpperCase()),
         h('span', { class: 'who-name', title: who }, who),
-        h('button', { type: 'button', class: 'ghost icon-only', id: 'signout', 'aria-label': 'Sign out', title: 'Sign out', onclick: signOut }, icon('logout'))))));
+        h('button', { type: 'button', class: 'ghost icon-only', id: 'signout', 'aria-label': 'Sign out', title: 'Sign out', onclick: signOut }, icon('logout'))),
+      aboutLink())));
 }
 
 let drawerOpen = false;

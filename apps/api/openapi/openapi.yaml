@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DriveLoom API
-  version: 0.10.0
+  version: 0.11.0
   summary: Versioned contract for the self-hosted DriveLoom API.
   description: >
     Contract for the self-hosted DriveLoom API under a compatibility policy. Authenticated requests
@@ -197,7 +197,7 @@ paths:
       operationId: reauthenticate
       tags: [auth]
       summary: 'Refresh recent-authentication status with password or TOTP'
-      description: 'Sensitive operations (credential changes) return `reauth_required` unless the session authenticated within the last 10 minutes.'
+      description: 'Sensitive operations (credential changes) return `reauth_required` unless the session authenticated within the last 10 minutes. Passwordless accounts are refused (`invalid_credentials`): use the passkey routes or `POST /v1/auth/oidc/start` with `mode: reauth`.'
       requestBody:
         required: true
         content:
@@ -206,6 +206,70 @@ paths:
       responses:
         '204':
           description: Done.
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/auth/reauth/passkey/options:
+    post:
+      operationId: reauthPasskeyOptions
+      tags: [auth]
+      summary: 'WebAuthn request options to confirm it is still you'
+      description: 'Lists the caller''s own passkeys and requires user verification. `sign_in_method_not_allowed` when the account signs in only through the identity provider.'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebAuthnOptions' }
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/auth/reauth/passkey/verify:
+    post:
+      operationId: reauthPasskeyVerify
+      tags: [auth]
+      summary: 'Refresh recent-authentication status with a passkey'
+      description: 'Only a passkey of the signed-in account is accepted (`invalid_credentials` otherwise).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [response]
+              properties:
+                response: { type: object, description: AuthenticationResponseJSON from the browser. }
+      responses:
+        '204':
+          description: Done.
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/auth/sign-in-mode:
+    put:
+      operationId: setSignInMode
+      tags: [auth]
+      summary: 'Choose which sign-in methods the account allows'
+      description: 'Needs recent authentication. A passwordless mode needs that confirmation to have been made with the kind of credential that will remain (`reauth_required` otherwise) and such a credential to be usable (`credential_required`); it deletes the password and revokes other sessions. Every switch invalidates unused recovery and sign-in codes. API keys are not touched. 10 attempts per 10 minutes.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              additionalProperties: false
+              properties:
+                mode: { $ref: '#/components/schemas/SignInMode' }
+      responses:
+        '200':
+          description: The mode in force. An unchanged mode does nothing.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signInMode, passwordRemoved, sessionsRevoked]
+                properties:
+                  signInMode: { $ref: '#/components/schemas/SignInMode' }
+                  passwordRemoved: { type: boolean }
+                  sessionsRevoked: { type: integer }
         default:
           $ref: '#/components/responses/Problem'
   /v1/auth/instance:
@@ -221,9 +285,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [registration, password_login, oidc, email_recovery, needs_setup, setup_token_required, default_units]
+                required: [registration, password_login, oidc, oidc_button_text, email_recovery, needs_setup, setup_token_required, default_units]
                 properties:
-                  registration: { type: string, enum: [open, closed] }
+                  registration: { type: string, enum: [open, closed, oidc], description: '`oidc`: new accounts come from the identity provider (or an invitation). Reported as `closed` when no provider is configured.' }
+                  oidc_button_text: { type: [string, 'null'], description: 'Operator-chosen label of the identity-provider sign-in button; null uses the client default.' }
                   password_login: { type: boolean }
                   oidc: { type: boolean }
                   email_recovery: { type: boolean }
@@ -435,7 +500,7 @@ paths:
       operationId: setPassword
       tags: [auth]
       summary: 'Change or add the password'
-      description: 'Changing requires the current password. Other sessions are revoked.'
+      description: 'Changing requires the current password. Other sessions are revoked. `password_not_allowed` while the account signs in without a password.'
       requestBody:
         required: true
         content:
@@ -462,7 +527,7 @@ paths:
       tags: [auth]
       summary: 'Email a recovery code'
       security: []
-      description: 'Returns 501 `email_not_configured` when the instance has no SMTP; use operator recovery.'
+      description: 'Returns 501 `email_not_configured` when the instance has no SMTP; use operator recovery. A passwordless account is answered identically but receives a notice with no code.'
       requestBody:
         required: true
         content:
@@ -615,9 +680,9 @@ paths:
     post:
       operationId: oidcStart
       tags: [auth]
-      summary: 'Begin OIDC sign-in or linking'
+      summary: 'Begin OIDC sign-in, linking or re-authentication'
       security: [ {}, { session: [] } ]
-      description: 'Sets a short-lived `dl_oidc` browser-binding cookie. `mode: link` needs a recently authenticated session. On an empty instance with a setup token, send `setup_token`; otherwise the callback refuses to create the first account (`setup_token_required`).'
+      description: 'Sets a short-lived `dl_oidc` browser-binding cookie. `mode: link` needs a recently authenticated session; `mode: reauth` needs a session (not a recent one) and asks the provider to sign the user in again (`prompt=login`). On an empty instance with a setup token, send `setup_token`; otherwise the callback refuses to create the first account (`setup_token_required`). When the provider cannot be reached the answer is 503 `oidc_unavailable`; a later request tries again.'
       requestBody:
         required: true
         content:
@@ -647,7 +712,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/OidcCallbackResult' }
         '303':
-          description: 'When the request accepts text/html: redirect into the web client (`/#/`, `/#/account?linked=1` or `/#/signin?error=<code>`).'
+          description: 'When the request accepts text/html: redirect into the web client (`/#/`, `/#/account?linked=1`, `/#/account?reauthed=1` or `/#/signin?error=<code>`; errors from linking or re-authentication while signed in go to `/#/account?error=<code>`). Re-authentication fails with `oidc_reauth_failed` unless the provider returns a recent `auth_time` for an identity linked to this account.'
         default:
           $ref: '#/components/responses/Problem'
   /v1/auth/oidc/identities/{id}:
@@ -2397,6 +2462,20 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+  /v1/admin/users/{userId}/sign-in-mode/reset:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    post:
+      operationId: adminResetSignInMode
+      summary: Let an account use any sign-in method again
+      description: 'Needs recent authentication; not on your own account. Sets the mode to `any`, revokes every session and unused code, and sets no password. API keys are kept. 409 `sign_in_mode_unchanged` if the mode is already `any`.'
+      tags: [admin]
+      responses:
+        '204': { description: Done. }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /v1/admin/invites:
     get:
       operationId: adminListInvites
@@ -2993,10 +3072,15 @@ components:
         session_id: { $ref: '#/components/schemas/Id' }
         account: { $ref: '#/components/schemas/Account' }
         modules: { $ref: '#/components/schemas/Modules' }
+    SignInMode:
+      type: string
+      enum: [any, passkey, oidc, passkey_or_oidc]
+      description: 'Which sign-in methods the account accepts. `any` includes the password; the others are passwordless.'
     Account:
       type: object
-      required: [id, email, instanceRole, emailVerified, credentials]
+      required: [id, email, instanceRole, emailVerified, signInMode, credentials]
       properties:
+        signInMode: { $ref: '#/components/schemas/SignInMode' }
         id: { $ref: '#/components/schemas/Id' }
         email: { type: string }
         displayName: { type: string }
@@ -3192,7 +3276,7 @@ components:
       type: object
       additionalProperties: false
       properties:
-        mode: { type: string, enum: [login, link], default: login }
+        mode: { type: string, enum: [login, link, reauth], default: login }
         setup_token: { type: string, maxLength: 256, description: 'Required when the first account is created through the identity provider and the operator set DRIVELOOM_SETUP_TOKEN.' }
         units:
           $ref: '#/components/schemas/UnitChoice'
@@ -3208,7 +3292,7 @@ components:
       properties:
         state: { type: string, enum: [signed_in, mfa_required] }
         csrf_token: { type: string }
-        status: { type: string, enum: [linked] }
+        status: { type: string, enum: [linked, reauthed] }
     Health:
       type: object
       required: [status, database]
@@ -3217,11 +3301,13 @@ components:
         database: { type: string, enum: [ok] }
     VersionInfo:
       type: object
-      required: [server, api, schema]
+      required: [server, api, schema, commit, build_date]
       properties:
         server: { type: string, description: Server release version. }
         api: { type: string, description: API contract version (info.version). }
         schema: { type: integer, description: Latest applied database migration. }
+        commit: { type: [string, 'null'], description: 'Git commit (hex) the running image was built from; null for a development build.' }
+        build_date: { type: [string, 'null'], description: 'ISO 8601 date or UTC date-time the image was built; null when unknown.' }
     Problem:
       type: object
       required: [type, title, status]
@@ -3298,8 +3384,10 @@ components:
       properties: { sentTo: { type: string } }
     OidcSettings:
       type: object
-      required: [source, enabled, configured, issuer, clientId, hasClientSecret, secretUnreadable, redirectUri]
+      required: [source, enabled, configured, issuer, clientId, hasClientSecret, secretUnreadable, redirectUri, buttonText, buttonTextFromEnv]
       properties:
+        buttonText: { type: string, description: 'Label of the sign-in button; empty means the client default.' }
+        buttonTextFromEnv: { type: boolean, description: '`DRIVELOOM_OIDC_BUTTON_TEXT` is set, so the label is read-only here.' }
         source: { type: string, enum: [env, database, none] }
         enabled: { type: boolean, description: 'The administrator switch. Off keeps the saved fields but the feature is not in use. Always true for `env`.' }
         configured: { type: boolean, description: 'The feature is actually in use: enabled, complete and readable.' }
@@ -3317,6 +3405,7 @@ components:
         issuer: { type: string, maxLength: 512, description: 'An https URL.' }
         clientId: { type: string, maxLength: 255 }
         clientSecret: { type: string, maxLength: 1024, description: 'Required the first time; omit to keep the stored secret.' }
+        buttonText: { type: [string, 'null'], maxLength: 60, description: 'Label of the sign-in button, no control characters. Omit to keep it; null or empty clears it. Ignored while the environment sets it.' }
     OidcTestResult:
       type: object
       required: [issuer, authorizationEndpoint]
@@ -4151,8 +4240,9 @@ components:
         previewExpiresAt: { $ref: '#/components/schemas/Timestamp' }
     AdminUser:
       type: object
-      required: [id, email, displayName, instanceRole, status, createdAt, ownedVehicleCount]
+      required: [id, email, displayName, instanceRole, status, createdAt, ownedVehicleCount, signInMode]
       properties:
+        signInMode: { $ref: '#/components/schemas/SignInMode' }
         id: { $ref: '#/components/schemas/Id' }
         email: { type: string, format: email }
         displayName: { type: string }

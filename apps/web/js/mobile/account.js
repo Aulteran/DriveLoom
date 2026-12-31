@@ -12,11 +12,12 @@ import { UNIT_KEYS, UNIT_LABELS, unitOptions, unitLabel } from '../units.js';
 import { shortAgent } from '../views/settings.js';
 import { themeControl } from '../theme.js';
 import { openSheet, closeSheets } from './sheet.js';
-import { page, section, row, staticRow, action, confirmSheet, withFreshSignIn, sheetForm, pill, OFFLINE_SAVE } from './kit.js';
+import { page, section, row, staticRow, action, confirmSheet, withFreshSignIn, reauthSheet, sheetForm, pill, OFFLINE_SAVE } from './kit.js';
 import { loadInto } from './states.js';
 import { installStatus } from './install.js';
 import { apiKeySections } from './api-keys.js';
 import { listKeys, listVehicles } from '../api-keys.js';
+import * as si from '../sign-in.js';
 
 // ---------- Settings: units, appearance, app ----------
 function unitRow(key) {
@@ -153,22 +154,52 @@ function passkeySheet() {
   });
 }
 
-function securityBody(c, sessions, linked, keys) {
-  const totpOn = c.totp;
-  return h('div', { class: 'm-stack-l' },
-    linked ? h('p', { class: 'notice', role: 'status' }, 'Your identity provider is linked.') : null,
-    section('Sign-in', [
-      row({ onclick: () => passwordSheet(c), icon: 'key', label: 'Password', sub: c.password ? 'Change or remove your password' : 'Not set: add one', trail: pill(c.password ? 'On' : 'Off', c.password ? 'good' : '') }),
-      totpOn
-        ? staticRow({ label: 'Authenticator app', sub: `Two-step sign-in is on · ${c.recoveryCodesRemaining} recovery codes left`, trail: action('Turn off', async () => {
-          if (!(await confirmSheet({ title: 'Turn off two-step sign-in?', text: 'Signing in will no longer ask for a code from your authenticator app.', confirm: 'Turn off' }))) return false;
-          await withFreshSignIn(() => del('/v1/auth/totp'));
-          await after();
-          return 'Two-step sign-in is off.';
-        }) })
-        : row({ onclick: totpSetupSheet, icon: 'shield', label: 'Authenticator app', sub: 'Ask for a code after your password', trail: pill('Off') }),
+function modeSheet(account, pending) {
+  const s = openSheet({
+    title: 'Sign-in method',
+    content: si.modePicker({
+      account, pending, buttonClass: 'm-wide',
+      apply: async (mode, returned) => {
+        if (navigator.onLine === false) throw new Error(OFFLINE_SAVE);
+        const out = await si.switchSignInMode(mode, {
+          account, returned, fresh: withFreshSignIn,
+          confirm: (m, lines) => confirmSheet({ title: 'Switch to passwordless?', text: `${si.modeLabel(m)}. ${lines.join(' ')}`, confirm: 'Continue' }),
+          ask: reauthSheet,
+        });
+        if (!out) return;
+        si.forgetArrival();
+        s.close(); await after();
+        toast(mode === 'any' && !state.account.credentials.password ? 'You can now add a password.' : si.switchedMessage(mode));
+      },
+    }),
+  });
+  s.dialog.querySelector('input:checked')?.focus();
+}
+
+/** Everything about how this account signs in, under one heading. */
+function signInSection(account, pending) {
+  const c = account.credentials;
+  const passwordless = account.signInMode !== 'any';
+  const sub = (title, items, note) => [h('h3', { class: 'm-label si-sub' }, title), h('ul', { class: 'm-group m-list' }, items), note ? h('p', { class: 'm-note' }, note) : null];
+  return h('section', { class: 'm-sec', 'aria-labelledby': 'm-si-h' },
+    h('h2', { class: 'm-label', id: 'm-si-h' }, 'How you sign in'),
+    h('ul', { class: 'm-group m-list' }, [
+      row({ onclick: () => modeSheet(account, pending), icon: 'shield', label: 'Sign-in method', sub: si.modeLabel(account.signInMode) }),
+      passwordless
+        ? staticRow({ avatar: icon('key'), label: 'Password', sub: si.NOT_WHILE_PASSWORDLESS })
+        : row({ onclick: () => passwordSheet(c), icon: 'key', label: 'Password', sub: c.password ? 'Change or remove your password' : 'Not set: add one', trail: pill(c.password ? 'On' : 'Off', c.password ? 'good' : '') }),
+      passwordless
+        ? staticRow({ avatar: icon('shield'), label: 'Authenticator app', sub: si.NOT_WHILE_PASSWORDLESS })
+        : c.totp
+          ? staticRow({ avatar: icon('shield'), label: 'Authenticator app', sub: `Two-step sign-in is on · ${c.recoveryCodesRemaining} recovery codes left`, trail: action('Turn off', async () => {
+            if (!(await confirmSheet({ title: 'Turn off two-step sign-in?', text: 'Signing in will no longer ask for a code from your authenticator app.', confirm: 'Turn off' }))) return false;
+            await withFreshSignIn(() => del('/v1/auth/totp'));
+            await after();
+            return 'Two-step sign-in is off.';
+          }) })
+          : row({ onclick: totpSetupSheet, icon: 'shield', label: 'Authenticator app', sub: 'Ask for a code after your password', trail: pill('Off') }),
     ]),
-    section('Passkeys', [
+    sub('Passkeys', [
       ...c.passkeys.map((k) => staticRow({
         label: k.label || 'Passkey', sub: `Added ${dateTime(k.created_at)}${k.last_used_at ? ` · last used ${dateTime(k.last_used_at)}` : ''}`,
         trail: action('Remove', async () => {
@@ -181,8 +212,8 @@ function securityBody(c, sessions, linked, keys) {
       passkeysSupported()
         ? row({ onclick: passkeySheet, icon: 'plus', label: 'Add a passkey' })
         : staticRow({ label: 'This browser does not support passkeys.' }),
-    ], { note: c.passkeys.length ? null : 'No passkeys yet.' }),
-    state.instance?.oidc || c.oidc.length ? section('Identity provider', [
+    ], c.passkeys.length ? null : 'No passkeys yet.'),
+    state.instance?.oidc || c.oidc.length ? sub(si.providerName() ?? 'Identity provider', [
       ...c.oidc.map((i) => staticRow({
         label: i.email ?? 'Linked identity', sub: i.issuer,
         trail: action('Unlink', async () => {
@@ -192,12 +223,20 @@ function securityBody(c, sessions, linked, keys) {
           return 'Identity unlinked.';
         }),
       })),
-      state.instance?.oidc ? h('li', {}, h('div', { class: 'm-pad' }, action('Link an identity', async () => {
+      state.instance?.oidc ? h('li', {}, h('div', { class: 'm-pad' }, action(si.linkButtonText(), async () => {
         const { authorization_url } = await withFreshSignIn(() => post('/v1/auth/oidc/start', { mode: 'link' }));
         location.assign(authorization_url);
         return false;
       }, { cls: 'secondary m-wide' }))) : null,
-    ], { note: c.oidc.length ? null : 'Not linked.' }) : null,
+    ], c.oidc.length ? null : 'Not linked.') : null);
+}
+
+function securityBody(account, sessions, { notice }, pending, keys) {
+  const addPassword = account.signInMode === 'any' && !account.credentials.password;
+  return h('div', { class: 'm-stack-l' },
+    si.noticeNode(notice),
+    addPassword ? h('p', { class: 'notice' }, 'You have no password. You can add one below.') : null,
+    signInSection(account, pending),
     section('Signed-in devices', [
       ...sessions.map((s) => staticRow({
         label: [s.user_agent ? shortAgent(s.user_agent) : 'Unknown device', s.current ? pill('This device', 'accent') : null],
@@ -215,11 +254,18 @@ function securityBody(c, sessions, linked, keys) {
 
 export function securityScreen(query) {
   const slot = h('div', {});
+  // Read the return query once, before anything redraws.
+  const back = si.arrival(query);
+  let pending = back.pending;
   loadInto(slot, async () => {
     // Fresh credentials, read directly: refreshSession() would treat a network error as signed out.
     const [s, { sessions }, data, vehicles] = await Promise.all([get('/v1/auth/session'), get('/v1/auth/sessions'), listKeys(), listVehicles().catch(() => [])]);
     setCsrf(s.csrf_token); state.account = s.account;
-    return { c: s.account.credentials, sessions, keys: { data, vehicles } };
-  }, ({ c, sessions, keys }) => securityBody(c, sessions, query.get('linked') === '1', keys), { label: 'account and security', rows: 5 });
+    return { account: s.account, sessions, keys: { data, vehicles } };
+  }, ({ account, sessions, keys }) => {
+    // Reopen the picker with the choice that was waiting; nothing changes until the button is pressed.
+    if (pending) { const mode = pending; pending = null; queueMicrotask(() => { if (slot.isConnected) modeSheet(account, mode); }); }
+    return securityBody(account, sessions, back, back.pending, keys);
+  }, { label: 'account and security', rows: 5 });
   return page({ title: 'Account and security' }, slot);
 }

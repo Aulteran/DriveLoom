@@ -93,7 +93,7 @@ test('SMTP guards: email features that need it block removal', { skip }, () => w
 
 test('OIDC settings apply live, hide the secret and can be tested', { skip }, () => world({}, async ({ h, admin, anon }) => {
   const empty = (await admin('GET', '/v1/admin/settings/oidc')).json;
-  assert.deepEqual(empty, { source: 'none', enabled: true, configured: false, issuer: '', clientId: '', hasClientSecret: false, secretUnreadable: false, redirectUri: `${ORIGIN}/v1/auth/oidc/callback` });
+  assert.deepEqual(empty, { source: 'none', enabled: true, configured: false, issuer: '', clientId: '', hasClientSecret: false, secretUnreadable: false, redirectUri: `${ORIGIN}/v1/auth/oidc/callback`, buttonText: '', buttonTextFromEnv: false });
   assert.equal((await anon('GET', '/v1/auth/instance')).json.oidc, false);
   const body = { issuer: 'https://idp.test', clientId: 'driveloom', clientSecret: 'oidc-client-secret-value' };
   assert.equal((await admin('PUT', '/v1/admin/settings/oidc', { ...body, clientSecret: undefined })).status, 422, 'a first save needs the secret');
