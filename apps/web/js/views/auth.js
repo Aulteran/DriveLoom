@@ -3,6 +3,7 @@ import { get, post, setCsrf, passkeysSupported, getPasskey } from '../api.js';
 import { h, form, field } from '../ui.js';
 import { go, refreshSession, state } from '../core.js';
 import { unitFields, readUnits } from '../units.js';
+import { aboutLink } from '../about.js';
 
 const ERRORS = {
   oidc_link_required: 'An account with this email already exists. Sign in with your password, then link your identity provider under Settings → Security.',
@@ -22,7 +23,8 @@ async function signedIn(result) {
 function shell(title, subtitle, ...body) {
   return h('div', { class: 'narrow' },
     h('div', { class: 'auth-brand' }, h('img', { src: '/icon.svg', alt: '', width: 52, height: 52 }), h('div', {}, h('strong', {}, 'DriveLoom'), h('span', {}, 'Self-hosted fuel tracker'))),
-    h('div', { class: 'panel' }, h('h1', {}, title), subtitle ? h('p', { class: 'muted' }, subtitle) : null, ...body));
+    h('div', { class: 'panel' }, h('h1', {}, title), subtitle ? h('p', { class: 'muted' }, subtitle) : null, ...body),
+    h('p', { class: 'about-foot' }, aboutLink()));
 }
 
 export async function authView(kind, query) {
