@@ -6,6 +6,7 @@ import { icon } from '../icons.js';
 import { state, defaultVehicle, serviceVisible } from '../core.js';
 import { UNIT } from '../format.js';
 import { installStatus } from './install.js';
+import { openAbout } from '../about.js';
 
 const row = (href, ic, label, extra, sub) => h('li', {},
   h('a', { class: 'm-row', href }, icon(ic),
@@ -42,6 +43,8 @@ export async function moreView({ requests = 0, onSignOut }) {
       row('#/more/install', 'install', 'Install the app', h('span', { class: 'm-row-meta' }, installStatus())),
     ]),
     admin ? group('Administration', [row('#/admin/users', 'shield', 'Administration', null, 'Accounts, invitations, units, email, sign-on, audit')]) : null,
+    group('About', [h('li', {}, h('button', { type: 'button', class: 'm-row m-row-btn', 'aria-haspopup': 'dialog', onclick: openAbout },
+      icon('info'), h('span', { class: 'm-row-label' }, 'About DriveLoom'), icon('next', 'icon m-row-next')))]),
     h('dl', { class: 'm-group m-facts' },
       h('div', {}, h('dt', {}, 'Server'), h('dd', {}, location.host)),
       version ? h('div', {}, h('dt', {}, 'Version'), h('dd', {}, version)) : null),

@@ -13,9 +13,10 @@ import { screen } from './screens.js';
 import { startSystem } from './system.js';
 import { errorState } from './states.js';
 import { phoneAuthView, rememberReturn, takeReturn, noteAccount, forgetReturn } from './auth.js';
-import { closeSheets } from './sheet.js';
+import { closeSheets, openSheet } from './sheet.js';
 import { openVehicleSheet, initial } from './vehicle-sheet.js';
 import { openFillUp, clearFillUpDrafts } from './fillup.js';
+import { aboutBody, setAboutPresenter } from '../about.js';
 
 // ---------- one-off page setup ----------
 function loadStyles() {
@@ -31,6 +32,7 @@ function loadStyles() {
 const vp = document.querySelector('meta[name="viewport"]');
 if (vp && !/viewport-fit/.test(vp.content)) vp.content += ', viewport-fit=cover';
 document.body.classList.add('m-shell');
+setAboutPresenter(() => openSheet({ title: 'About DriveLoom', content: aboutBody() }));
 
 // ---------- chrome ----------
 const TABS = [['home', 'Home', 'gauge'], ['history', 'History', 'history'], ['fill', 'Fill up', 'plus'], ['vehicles', 'Vehicles', 'car'], ['more', 'More', 'grid']];
