@@ -65,6 +65,8 @@ test('web client journeys', { skip, timeout: 420_000 }, async (t: TestContext) =
 
   let vehicle = '';
   const axe = async (label: string) => {
+    // A dialog fades in; scanned part-way, its blended colours fail contrast now and then.
+    await page.evaluate('Promise.all(document.getAnimations().filter((a) => a.effect?.target?.matches("dialog[open]")).map((a) => a.finished.catch(() => {})))');
     const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
     return r.violations.map((v) => `${label}: ${v.id} (${v.impact}) ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
   };
