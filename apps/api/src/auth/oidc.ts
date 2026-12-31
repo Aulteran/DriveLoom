@@ -13,6 +13,7 @@ import { randomToken, safeEqual, sha256Hex } from './crypto.ts';
 import { createSession, requireFresh } from './sessions.ts';
 import { allows, confirmSession, lockUser, methodNotAllowed, reauthFailed, signInModeOf } from './sign-in-mode.ts';
 import { removeGuarded, type SignIn } from './accounts.ts';
+import { afterIdentityUnlinked, captureProviderPicture, pictureClaim } from '../avatars/service.ts';
 import { withTx, type Tx } from '../db.ts';
 import { applySignupUnits, parseUnits, type Preferences } from '../preferences.ts';
 
@@ -40,7 +41,9 @@ export function createOidcProvider(cfg: OidcConfig): OidcProvider {
       const claims = tokens.claims();
       if (!claims) throw new Error('no id token');
       const text = (k: string) => (typeof claims[k] === 'string' ? (claims[k] as string).trim() : '');
+      const picture = pictureClaim(claims['picture']);
       return {
+        ...(picture ? { picture } : {}),
         issuer: claims.iss, subject: claims.sub, email: typeof claims['email'] === 'string' ? claims['email'].toLowerCase() : null, emailVerified: claims['email_verified'] === true,
         authTime: typeof claims.auth_time === 'number' ? claims.auth_time : null, displayName: text('name') || text('preferred_username') || null,
       };
@@ -109,6 +112,7 @@ export async function callback(ctx: AuthContext, input: { query: URLSearchParams
       const mine = await ctx.db.query('SELECT 1 FROM oidc_identities WHERE issuer = $1 AND subject = $2 AND user_id = $3', [claims.issuer, claims.subject, ch.user_id]);
       if (!mine.rowCount) throw new HttpProblem(409, 'oidc_already_linked', 'That identity is linked to a different account');
     } else await audit(ctx.db, ch.user_id, 'credential.oidc_linked', ch.user_id, { issuer: claims.issuer }, ctx.now());
+    await captureProviderPicture(ctx, claims, ch.user_id!);
     return { kind: 'linked' };
   }
 
@@ -122,6 +126,7 @@ export async function callback(ctx: AuthContext, input: { query: URLSearchParams
     if (!allows(await signInModeOf(ctx, userId), 'oidc')) return reauthFailed(ctx, userId, 'oidc', methodNotAllowed());
     const linked = async (tx: Tx) => !!(await tx.query('SELECT 1 FROM oidc_identities WHERE issuer = $1 AND subject = $2 AND user_id = $3', [claims.issuer, claims.subject, userId])).rowCount;
     if (!(await confirmSession(ctx, p, 'oidc', linked))) return failed();
+    await captureProviderPicture(ctx, claims, userId);
     return { kind: 'reauth' };
   }
 
@@ -144,6 +149,7 @@ export async function callback(ctx: AuthContext, input: { query: URLSearchParams
       throw methodNotAllowed();
     }
     if (out === 'gone') throw problem.invalidCredentials();
+    await captureProviderPicture(ctx, claims, userId);
     return { kind: 'login', signIn: { session: out, userId, mfaRequired: false } };
   }
   // Unknown identity: create an account only from a verified email, never merge into an existing one.
@@ -167,8 +173,13 @@ export async function callback(ctx: AuthContext, input: { query: URLSearchParams
     return id;
   });
   const session = await createSession(ctx, userId, 'active', meta, 'oidc_login');
+  await captureProviderPicture(ctx, claims, userId);
   return { kind: 'login', signIn: { session, userId, mfaRequired: false } };
 }
 
 export const unlink = (ctx: AuthContext, p: SessionPrincipal, id: Id) =>
-  removeGuarded(ctx, p, async (tx) => (await tx.query('DELETE FROM oidc_identities WHERE id = $1 AND user_id = $2', [id, p.userId])).rowCount ?? 0, 'credential.oidc_unlinked', { identity: id });
+  removeGuarded(ctx, p, async (tx) => {
+    const removed = (await tx.query('DELETE FROM oidc_identities WHERE id = $1 AND user_id = $2', [id, p.userId])).rowCount ?? 0;
+    if (removed) await afterIdentityUnlinked(ctx, tx, p.userId);
+    return removed;
+  }, 'credential.oidc_unlinked', { identity: id });

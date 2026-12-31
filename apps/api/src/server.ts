@@ -12,6 +12,7 @@ import { Integrations } from './admin/integrations.ts';
 import type { AuthContext } from './auth/context.ts';
 import { createApplication, SERVER_VERSION } from './application.ts';
 import { Notifier, SCHEDULER_INTERVAL_MS } from './service/notifications.ts';
+import { AvatarSweeper } from './avatars/service.ts';
 
 const env = process.env;
 if (!env['DATABASE_URL']) { console.error('DATABASE_URL is required'); process.exit(2); }
@@ -51,7 +52,9 @@ const webDir = env['DRIVELOOM_WEB_DIR'] ?? (existsSync(defaultWeb) ? defaultWeb 
 // changes. DRIVELOOM_DISABLE_SCHEDULER=1 (or NODE_ENV=test) turns the periodic run off.
 const notifier = new Notifier({ db: pool, mailer: () => integrations.mailer, publicOrigin: config.publicOrigin });
 const scheduler = env['DRIVELOOM_DISABLE_SCHEDULER'] !== '1' && env['NODE_ENV'] !== 'test';
-if (scheduler) notifier.start(SCHEDULER_INTERVAL_MS);
+// Gravatar and provider profile pictures are checked for changes hourly.
+const avatars = new AvatarSweeper(ctx);
+if (scheduler) { notifier.start(SCHEDULER_INTERVAL_MS); avatars.start(); }
 const app = createApplication(ctx, { webDir, notifier });
 const server = createServer((req, res) => void app(req, res));
 server.requestTimeout = 60_000;
@@ -61,7 +64,7 @@ server.listen(port, host, () => console.log(`driveloom ${SERVER_VERSION} listeni
 
 const stop = (signal: string) => {
   console.log(`${signal}: shutting down`);
-  server.close(() => void notifier.stop().then(() => pool.end()).then(() => process.exit(0)));
+  server.close(() => void Promise.all([notifier.stop(), avatars.stop()]).then(() => pool.end()).then(() => process.exit(0)));
   setTimeout(() => process.exit(1), 10_000).unref();
 };
 process.on('SIGTERM', () => stop('SIGTERM'));

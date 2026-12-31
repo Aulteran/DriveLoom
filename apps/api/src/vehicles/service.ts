@@ -4,6 +4,7 @@
 // the only admin path is recoverOwnership, which is audited.
 import type pg from 'pg';
 import { isUuid, uuidv7 } from '../ids.ts';
+import { avatarVersionSql, viewerParams } from '../avatars/visibility.ts';
 import type { DistanceUnit, Id } from '../types.ts';
 import { isCurrency, isDistanceUnit } from '../units.ts';
 import { getPreferences } from '../preferences.ts';
@@ -222,9 +223,15 @@ export class VehicleService {
     const vid = id(vehicleId);
     await this.get(p, vid);
     const { rows } = await this.#pool.query(
-      `SELECT m.user_id, m.role, m.granted_by, m.created_at, u.display_name, u.email
-         FROM vehicle_members m JOIN users u ON u.id = m.user_id WHERE m.vehicle_id = $1 ORDER BY m.created_at, m.user_id`, [vid]);
-    return rows.map((r) => ({ userId: r.user_id, role: r.role, grantedBy: r.granted_by, createdAt: r.created_at.toISOString(), displayName: r.display_name, email: r.email }));
+      `SELECT m.user_id, m.role, m.granted_by, m.created_at, u.display_name, u.email, ${avatarVersionSql('m.user_id', '$2', '$3')} AS avatar_version
+         FROM vehicle_members m JOIN users u ON u.id = m.user_id WHERE m.vehicle_id = $1 ORDER BY m.created_at, m.user_id`, [vid, ...viewerParams(p)]);
+    return rows.map((r) => ({ userId: r.user_id, role: r.role, grantedBy: r.granted_by, createdAt: r.created_at.toISOString(), displayName: r.display_name, email: r.email, avatarVersion: r.avatar_version }));
+  }
+
+  /** Null for API keys and for anyone whose picture the caller may not see. */
+  async #avatarVersion(c: Pick<pg.Pool, 'query'>, p: Principal, userId: Id): Promise<string | null> {
+    const { rows } = await c.query<{ v: string | null }>(`SELECT ${avatarVersionSql('$1::uuid', '$2', '$3')} AS v`, [userId, ...viewerParams(p)]);
+    return rows[0]!.v;
   }
 
   #grantable(role: unknown): GrantableRole {
@@ -250,7 +257,7 @@ export class VehicleService {
         [v.id, uid, r, p.userId]);
       if (!ins.rowCount) throw conflict('already_member', 'User is already a member of this vehicle.');
       await this.#audit(c, p, 'member.add', v.id, { userId: uid, role: r });
-      return { userId: uid, role: r, grantedBy: p.userId, createdAt: ins.rows[0].created_at.toISOString(), displayName: u.rows[0].display_name, email: u.rows[0].email };
+      return { userId: uid, role: r, grantedBy: p.userId, createdAt: ins.rows[0].created_at.toISOString(), displayName: u.rows[0].display_name, email: u.rows[0].email, avatarVersion: await this.#avatarVersion(c, p, uid) };
     });
   }
 
@@ -265,7 +272,7 @@ export class VehicleService {
       if (cur.rows[0].role === 'owner') throw conflict('owner_immutable', 'The owner role changes only through ownership transfer.');
       const up = await c.query('UPDATE vehicle_members m SET role = $3 FROM users u WHERE m.vehicle_id = $1 AND m.user_id = $2 AND u.id = m.user_id RETURNING m.granted_by, m.created_at, u.display_name, u.email', [v.id, uid, r]);
       await this.#audit(c, p, 'member.role_change', v.id, { userId: uid, from: cur.rows[0].role, to: r });
-      return { userId: uid, role: r, grantedBy: up.rows[0].granted_by, createdAt: up.rows[0].created_at.toISOString(), displayName: up.rows[0].display_name, email: up.rows[0].email };
+      return { userId: uid, role: r, grantedBy: up.rows[0].granted_by, createdAt: up.rows[0].created_at.toISOString(), displayName: up.rows[0].display_name, email: up.rows[0].email, avatarVersion: await this.#avatarVersion(c, p, uid) };
     });
   }
 

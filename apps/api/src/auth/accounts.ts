@@ -1,5 +1,6 @@
 // Accounts, password sign-in, second factor, recovery and credential management.
 import type { PoolClient } from 'pg';
+import { avatarSummary } from '../avatars/service.ts';
 import { withTx, type Tx } from '../db.ts';
 import { HttpProblem } from '../http/problem.ts';
 import { uuidv7 } from '../ids.ts';
@@ -475,6 +476,7 @@ export async function describeAccount(ctx: AuthContext, p: SessionPrincipal) {
       password: !!pw.rowCount, totp: !!totp.rowCount, recoveryCodesRemaining: rc.rows[0]!.n,
       passkeys: pk.rows, oidc: oidc.rows,
     },
+    avatar: await avatarSummary(ctx, p.userId),
   };
 }
 
@@ -502,7 +504,7 @@ export async function deleteAccount(ctx: AuthContext, p: SessionPrincipal): Prom
       const others = await tx.query("SELECT 1 FROM users WHERE instance_role = 'admin' AND status = 'active' AND id <> $1 LIMIT 1", [p.userId]);
       if (!others.rowCount) throw new HttpProblem(409, 'last_admin', 'The last administrator cannot be removed; promote another user first');
     }
-    for (const t of ['vehicle_members', 'vehicle_user_prefs', 'user_preferences', 'password_credentials', 'totp_credentials', 'recovery_codes', 'passkeys', 'oidc_identities', 'one_time_codes', 'auth_challenges']) {
+    for (const t of ['vehicle_members', 'vehicle_user_prefs', 'user_preferences', 'password_credentials', 'totp_credentials', 'recovery_codes', 'passkeys', 'oidc_identities', 'one_time_codes', 'auth_challenges', 'user_avatars']) {
       await tx.query(`DELETE FROM ${t} WHERE user_id = $1`, [p.userId]);
     }
     await tx.query('DELETE FROM friendships WHERE requester_id = $1 OR addressee_id = $1', [p.userId]);

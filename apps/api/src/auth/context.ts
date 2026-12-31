@@ -6,6 +6,7 @@ import type { AuthConfig } from './config.ts';
 import type { Mailer } from './mailer.ts';
 import { sha256Hex } from './crypto.ts';
 import type { Integrations } from '../admin/integrations.ts';
+import type { AvatarFetch } from '../avatars/fetch.ts';
 
 export interface OidcClaims {
   issuer: string; subject: string; email: string | null; emailVerified: boolean;
@@ -13,6 +14,8 @@ export interface OidcClaims {
   authTime?: number | null;
   /** `name`, else `preferred_username`, from the ID token. */
   displayName?: string | null;
+  /** The `picture` claim, when it is an https URL of at most 2048 characters. */
+  picture?: string | null;
 }
 /** Network-facing OIDC operations, injectable so tests need no identity provider. */
 export interface OidcProvider {
@@ -31,6 +34,8 @@ export interface AuthContext {
   readonly oidc: OidcProvider | null;
   /** Administrator-editable SMTP/OIDC settings. When present, `mailer` and `oidc` read from it live. */
   readonly integrations?: Integrations;
+  /** Outbound fetch for profile pictures; injectable so tests never reach the network. */
+  readonly avatarFetch?: AvatarFetch;
   readonly now: () => Date;
 }
 
