@@ -7,6 +7,7 @@ import { withFreshSignIn } from './settings.js';
 import { unitFields } from '../units.js';
 import { icon } from '../icons.js';
 import { modeLabel, signInButtonText } from '../sign-in.js';
+import { personCell } from '../avatar.js';
 
 export const SECTIONS = [['users', 'Accounts', 'users'], ['invites', 'Invitations', 'mail'], ['units', 'Default units', 'sliders'], ['modules', 'Modules', 'sliders'], ['apikeys', 'API keys', 'key'], ['email', 'Email', 'mail'], ['signin', 'Single sign-on', 'key'], ['audit', 'Audit log', 'list']];
 
@@ -36,7 +37,7 @@ async function users() {
     h('div', { class: 'table-wrap' }, h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'Account'), h('th', { class: 'hide-sm' }, 'Joined'), h('th', { class: 'num hide-sm' }, 'Vehicles owned'), h('th', {}, 'Role'), h('th', {}, 'Status'), h('th', {}, 'Sign-in'))),
       h('tbody', {}, items.map((u) => h('tr', {},
-        h('td', {}, h('strong', {}, u.displayName || u.email), u.displayName ? h('div', { class: 'small muted' }, u.email) : null),
+        h('td', {}, personCell(u.displayName || u.email, u.id, u.avatarVersion, h('strong', {}, u.displayName || u.email), u.displayName ? h('div', { class: 'small muted' }, u.email) : null)),
         h('td', { class: 'hide-sm' }, date(u.createdAt)),
         h('td', { class: 'num hide-sm' }, String(u.ownedVehicleCount)),
         h('td', {}, u.id === me ? 'Administrator (you)' : select('role', [['user', 'User'], ['admin', 'Administrator']], u.instanceRole, {

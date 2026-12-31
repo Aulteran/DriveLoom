@@ -12,12 +12,13 @@ import { UNIT_KEYS, UNIT_LABELS, unitOptions, unitLabel } from '../units.js';
 import { shortAgent } from '../views/settings.js';
 import { themeControl } from '../theme.js';
 import { openSheet, closeSheets } from './sheet.js';
-import { page, section, row, staticRow, action, confirmSheet, withFreshSignIn, reauthSheet, sheetForm, pill, OFFLINE_SAVE } from './kit.js';
+import { page, section, row, staticRow, action, confirmSheet, withFreshSignIn, reauthSheet, sheetForm, pill, initials, OFFLINE_SAVE } from './kit.js';
 import { loadInto } from './states.js';
 import { installStatus } from './install.js';
 import { apiKeySections } from './api-keys.js';
 import { listKeys, listVehicles } from '../api-keys.js';
 import * as si from '../sign-in.js';
+import { picturePicker } from '../avatar.js';
 
 // ---------- Settings: units, appearance, app ----------
 function unitRow(key) {
@@ -63,6 +64,12 @@ export function settingsScreen() {
 export function profileScreen() {
   const a = state.account;
   return page({ title: 'Profile' },
+    h('section', { class: 'm-sec', 'aria-labelledby': 'm-pic-h' },
+      h('h2', { class: 'm-label', id: 'm-pic-h' }, 'Profile picture'),
+      h('div', { class: 'm-group m-pad' }, picturePicker({
+        initials: initials(a.displayName || a.email), avatarClass: 'm-avatar', buttonClass: 'm-wide',
+        confirm: ({ title, text, label }) => confirmSheet({ title, text, confirm: label }),
+      }))),
     h('div', { class: 'm-group m-pad' }, sheetForm([
       field('Email', h('input', { value: a.email, disabled: true }), a.emailVerified ? 'Verified.' : 'Not verified yet.'),
       field('Display name', h('input', { name: 'display_name', maxlength: 80, value: a.displayName ?? '', autocomplete: 'name', autocapitalize: 'words', enterkeyhint: 'done' }), 'Shown to people you share vehicles with and to your friends.'),
