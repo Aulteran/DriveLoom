@@ -116,8 +116,9 @@ test('modules follow the route they protect (independent of the table)', () => {
     [/^.*$/, /\/maintenance/, 'maintenance'],
     [/^.*$/, /\/notification-/, 'notifications'],
     [/^.*$/, /\/stats$/, 'statistics'],
-    [/^GET$/, /\/image$/, 'vehicle_info'],
-    [/^(PUT|DELETE)$/, /\/image$/, 'vehicle_settings'],
+    // Vehicle photos. /v1/auth/avatar/image is an account route, and every /v1/auth route is session only.
+    [/^GET$/, /^(?!\/v1\/auth\/).*\/image$/, 'vehicle_info'],
+    [/^(PUT|DELETE)$/, /^(?!\/v1\/auth\/).*\/image$/, 'vehicle_settings'],
     [/^PATCH$/, /^\/v1\/vehicles\/:vehicleId$/, 'vehicle_settings'],
     [/^(GET)$/, /^\/v1\/vehicles(\/:vehicleId)?$/, 'vehicle_info'],
     [/^POST$/, /^\/v1\/vehicles$/, 'vehicle_create'],

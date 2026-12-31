@@ -44,3 +44,19 @@ export function webp(...chunks: Buffer[]): Buffer {
   head.write('RIFF', 0, 'latin1'); head.writeUInt32LE(body.length + 4, 4); head.write('WEBP', 8, 'latin1');
   return Buffer.concat([head, body]);
 }
+
+/** A PNG whose header declares these dimensions (profile pictures are size-checked). */
+export function pngSized(width: number, height: number, ...extra: Buffer[]): Buffer {
+  const ihdr = Buffer.alloc(13, 1);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  return Buffer.concat([PNG_SIGNATURE, pngChunk('IHDR', ihdr), ...extra, pngChunk('IDAT', Buffer.alloc(32, 2)), pngChunk('IEND')]);
+}
+
+/** A baseline start-of-frame segment declaring these dimensions. */
+export function sof(width: number, height: number): Buffer {
+  const p = Buffer.from([8, 0, 0, 0, 0, 1, 1, 0x11, 0]);
+  p.writeUInt16BE(height, 1);
+  p.writeUInt16BE(width, 3);
+  return jpegSegment(0xc0, p);
+}
