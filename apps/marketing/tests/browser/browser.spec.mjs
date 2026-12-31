@@ -115,7 +115,7 @@ test('keyboard: skip link first, every control reachable with a visible focus ri
   await context.close();
 });
 
-const TABS = ['dashboard', 'log', 'members', 'data', 'garage', 'friends'];
+const TABS = ['dashboard', 'log', 'members', 'data', 'settings', 'garage', 'friends'];
 
 test('demo tabs: arrow keys move between screens', async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -169,7 +169,7 @@ test('demo behaviour: units, fill-up validation, sharing, friends, offline', asy
   assert.equal(await page.evaluate(() => document.activeElement.id), 'pref-econ', 'focus stays on the control after re-render');
   await page.selectOption('#pref-dist', 'mi');
   assert.match(await page.locator('#panel-dashboard .kpi').nth(2).locator('.kpi-v').textContent(), /mi$/);
-  assert.equal(await page.locator('#panel-dashboard svg.chart').count(), 2, 'economy and monthly spending charts render');
+  assert.equal(await page.locator('#panel-dashboard svg.chart').count(), 4, 'economy, spending, distance and fuel charts render');
   for (const name of ['At a glance', 'Recent fill-ups']) assert.ok(await page.locator('#panel-dashboard h4', { hasText: name }).isVisible(), `${name} shows`);
 
   // The dashboard's Add fill-up opens the form on the fuel log.
@@ -199,6 +199,7 @@ test('demo behaviour: units, fill-up validation, sharing, friends, offline', asy
   await page.fill('[data-key=share-email]', 'sam@example.com');
   await page.click('#panel-members form button[type=submit]');
   assert.match(await page.locator('#panel-members tbody').textContent(), /Sam Okafor/);
+  await page.click('#tab-settings');
   await page.uncheck('[data-key=opt-in]');
 
   // Opting out hides the vehicle from friends; accepting a request adds a row.
