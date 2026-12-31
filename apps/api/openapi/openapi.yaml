@@ -3301,11 +3301,13 @@ components:
         database: { type: string, enum: [ok] }
     VersionInfo:
       type: object
-      required: [server, api, schema]
+      required: [server, api, schema, commit, build_date]
       properties:
         server: { type: string, description: Server release version. }
         api: { type: string, description: API contract version (info.version). }
         schema: { type: integer, description: Latest applied database migration. }
+        commit: { type: [string, 'null'], description: 'Git commit (hex) the running image was built from; null for a development build.' }
+        build_date: { type: [string, 'null'], description: 'ISO 8601 date or UTC date-time the image was built; null when unknown.' }
     Problem:
       type: object
       required: [type, title, status]

@@ -46,7 +46,7 @@ DriveLoom is a self-hosted fuel and service tracker. Its API is the one the web 
 
 ### Versioning and the served contract
 
-- `GET /v1/version` returns `{ "server": "...", "api": "0.11.0", "schema": 21 }`. `api` is the contract version, `info.version` of the OpenAPI document, which is semantic versioning (`MAJOR.MINOR.PATCH`). A client can read it at start-up and refuse to run against a server it does not know.
+- `GET /v1/version` returns `{ "server": "...", "api": "0.11.0", "schema": 21, "commit": null, "build_date": null }`. `api` is the contract version, `info.version` of the OpenAPI document, which is semantic versioning (`MAJOR.MINOR.PATCH`). A client can read it at start-up and refuse to run against a server it does not know.
 - Every instance serves, without authentication and outside `/v1`:
 
   | Path | What |
@@ -465,10 +465,10 @@ Liveness and database readiness. No authentication. `200 { "status": "ok", "data
 Server, API and schema versions. No authentication.
 
 ```json
-{ "server": "0.0.0", "api": "0.11.0", "schema": 21 }
+{ "server": "0.0.0", "api": "0.11.0", "schema": 21, "commit": null, "build_date": null }
 ```
 
-`api` is the contract version (`info.version` of the OpenAPI document), `server` the release, `schema` the latest applied database migration.
+`api` is the contract version (`info.version` of the OpenAPI document), `server` the release, `schema` the latest applied database migration. `commit` and `build_date` identify the build of the published image (the Docker build arguments `DRIVELOOM_BUILD_COMMIT` and `DRIVELOOM_BUILD_DATE`); both are `null` on a development build.
 
 #### `GET /v1/me`
 
