@@ -45,6 +45,8 @@
     <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M16 4v4M10 10v4M18 16v4"/></symbol>
     <symbol id="i-server" viewBox="0 0 24 24"><path d="M4 5h16v6H4ZM4 13h16v6H4ZM7.5 8h.01M7.5 16h.01M11 8h5M11 16h5"/></symbol>
     <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16"/></symbol>
+    <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0 5 5L11 20a2.1 2.1 0 0 1-3-3l8.500-8.500M14.500 6.500a4 4 0 0 1 5-3l-2.500 2.500.5 1.500 1.500.5 2.500-2.500"/></symbol>
+    <symbol id="i-install" viewBox="0 0 24 24"><path d="M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM12 8v8M8 12h8"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
     <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4.5 18a9 9 0 1 1 15 0M12 14l4-5M12 14h.01"/></symbol>
     <symbol id="i-garage" viewBox="0 0 24 24"><path d="M3 20V9l9-5 9 5v11M7 20v-7h10v7M7 16h10"/></symbol>
@@ -73,9 +75,9 @@
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <p class="status"><span class="dot" aria-hidden="true"></span>Pre-release &middot; the web app is built and in review</p>
+        <p class="status"><span class="dot" aria-hidden="true"></span>Early project &middot; no numbered releases yet</p>
         <h1 id="hero-title">Every mile, <span class="grad-text">accounted for.</span></h1>
-        <p class="lead">{{name}} is a self-hosted fuel tracker for the cars you drive and the people you share them with. Log fill-ups in whatever units the pump uses, get honest economy and cost figures, and keep the whole history on your own server.</p>
+        <p class="lead">{{name}} is a self-hosted fuel tracker for the cars you drive and the people you share them with. Log fill-ups in whatever units the pump uses, get honest economy and cost figures, track servicing if you like, and keep the whole history on your own server.</p>
         <p class="cta-row">
           <a class="button" href="#tour">Take the tour<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           <a class="button secondary" href="{{followUrl}}"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg>Follow on GitHub</a>
@@ -96,7 +98,7 @@
           <div class="hud-kpis">
             <div><span class="k">Average economy</span><span class="v hero-v">6.56<small>L/100 km</small></span></div>
             <div><span class="k">Spent</span><span class="v">€965</span></div>
-            <div><span class="k">Distance</span><span class="v">8,810 km</span></div>
+            <div><span class="k">Distance</span><span class="v">7,500 km</span></div>
           </div>
           <div class="hud-charts">
             <div>
@@ -140,7 +142,7 @@
       <div class="section-head">
         <p class="eyebrow">Interactive demo</p>
         <h2 id="tour-title">Try it right here</h2>
-        <p class="section-lead">A working mock-up of the real web app, built with its own styles and running on sample data in your browser. Switch vehicles from the sidebar, change units, add a fill-up, share a vehicle. Nothing is saved or sent anywhere.</p>
+        <p class="section-lead">A simplified mock-up of the web app on a wide screen, built with its own styles and running on sample data in your browser. Switch vehicles, change units, add a fill-up, share a vehicle. Nothing is saved or sent anywhere.</p>
       </div>
       <div class="tour" data-tour>
         <noscript><p class="notice">The interactive tour needs JavaScript. Everything else on this page works without it.</p></noscript>
@@ -156,12 +158,16 @@
       <div class="features">
         <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg><h3>Economy you can trust</h3><p>Full-to-full intervals, with partial top-ups folded into the next full tank. A missed purchase leaves that interval out instead of skewing your average.</p></article>
         <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg><h3>Any units in, your units out</h3><p>Enter kilometres or miles, litres, US or imperial gallons. View everything in L/100&nbsp;km, km/L or either mpg. What you typed is kept exactly.</p></article>
-        <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg><h3>Shared vehicles</h3><p>One owner, plus editors who log and correct fill-ups and viewers who only read. Hand a car over by transferring ownership.</p></article>
-        <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg><h3>Compare with friends</h3><p>Friends on your instance see only the averages of vehicles you opt in, never fill-ups, dates or notes. Turning sharing off takes effect at once.</p></article>
         <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-fuel"/></svg><h3>Costs without guesswork</h3><p>Each vehicle totals in one currency. A purchase in another currency needs your rate or the amount you were charged. No rate is ever assumed.</p></article>
-        <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-swap"/></svg><h3>Portable data</h3><p>Export a vehicle as CSV or JSON and import it on any instance. Imports preview first, skip duplicates and are all-or-nothing.</p></article>
-        <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-server"/></svg><h3>Backups that restore</h3><p>Administrators take a full backup, photos included, in one checksummed file, and can restore it into a fresh instance.</p></article>
-        <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg><h3>Sign-in your way</h3><p>Passwords, authenticator apps and passkeys. Registration is invite-only by default, and the first account needs a setup token.</p></article>
+        <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-wrench"/></svg><h3>Service history</h3><p>Log service visits with receipts, and get maintenance reminders by date or distance, with optional email. An administrator turns this module on.</p></article>
+        <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><h3>Vehicle details</h3><p>Nickname, make, model, year, plate, VIN and a photo. Friends never see the plate or VIN. Archive a car you no longer drive.</p></article>
+        <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg><h3>Shared vehicles</h3><p>The owner chooses who joins. Authorized managers edit and import, drivers log fill-ups and service, viewers only read. Ownership can be transferred.</p></article>
+        <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg><h3>Compare with friends</h3><p>Friends on your instance see only the averages of vehicles you opt in, never fill-ups, dates or notes. Turning sharing off takes effect at once.</p></article>
+        <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-swap"/></svg><h3>Portable data</h3><p>Export a vehicle as CSV or JSON and import it on any instance. Preview an import first. Duplicates are skipped, and one bad row means nothing is imported.</p></article>
+        <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-server"/></svg><h3>Backups that restore</h3><p>One command on the server writes a checksummed file of your data, photos and receipts included, and another restores it. API keys are left out.</p></article>
+        <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-install"/></svg><h3>On your phone</h3><p>The web app has a phone layout and can be added to your home screen over HTTPS. It needs a connection to your server.</p></article>
+        <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg><h3>Sign-in your way</h3><p>Passwords with authenticator apps, passkeys, or single sign-on through an OpenID Connect provider (tested with Pocket ID). An account can go passwordless: passkey only, provider only, or either. Invite-only by default.</p></article>
+        <article class="feature glass"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg><h3>API keys for scripts</h3><p>Give a script only the permissions and vehicles it needs, with an expiry. Every instance serves its own reference, or <a href="{{followUrl}}/blob/main/API.md">read the API docs</a>.</p></article>
       </div>
     </section>
 
@@ -169,12 +175,14 @@
       <div>
         <p class="eyebrow">Self-hosted</p>
         <h2 id="self-host-title">Your vehicle. Your data. Your server.</h2>
-        <p class="section-lead">{{name}} is one Node process and a PostgreSQL database, started with Docker Compose. Put it behind the reverse proxy you already run; Caddy and nginx examples are included.</p>
+        <p class="section-lead">{{name}} is one Node process and a PostgreSQL database, started with Docker Compose from a published image for amd64 and arm64. Before others can reach it, put it behind an HTTPS reverse proxy (Caddy and nginx examples are included) and set a setup token, so only you can create the first account.</p>
         <ul class="checks">
           <li>No telemetry, analytics or call home</li>
-          <li>Vehicle photos stay in your database</li>
+          <li>Vehicle photos and service receipts stay in your database</li>
           <li>The database is never published to the network</li>
+          <li>Profile pictures are optional: upload one, use your sign-in provider's, or opt in to Gravatar (off by default). Your server fetches them, so browsers never contact those services</li>
           <li>AGPL-3.0, so you can read and audit every line</li>
+          <li>An About screen in the app shows the credit, source, licence and running build</li>
         </ul>
         <p><a href="{{followUrl}}">See the project on GitHub</a></p>
       </div>
@@ -183,10 +191,14 @@
 <pre tabindex="0" aria-label="Quick start commands"><code><span class="c"># grab the compose file, no clone needed</span>
 curl -fsSLO https://raw.githubusercontent.com/Aulteran/DriveLoom/main/deploy/compose.yml
 
-<span class="c"># set DRIVELOOM_SECRET_KEY in it, then start</span>
+<span class="c"># in compose.yml, replace replace-me with this output</span>
+openssl rand -base64 48
+
+<span class="c"># start</span>
 docker compose up -d
 
-<span class="c"># open http://localhost:8080</span></code></pre>
+<span class="c"># on the same machine, open http://localhost:8080
+# the first account becomes the administrator</span></code></pre>
       </div>
     </section>
 
@@ -196,9 +208,9 @@ docker compose up -d
         <h2 id="status-title">Honest status</h2>
       </div>
       <ol class="timeline">
-        <li class="done glass"><span class="badge good">Built</span><h3>The web app</h3><p>A dashboard of charts and reports, vehicles, fuel log, sharing, friends, import and export, administration and backups. Tested in CI against a real PostgreSQL database, including accessibility checks in light and dark themes.</p></li>
-        <li class="now glass"><span class="badge accent">In review</span><h3>First release</h3><p>A security review and owner sign-off come before a tagged release. Until then, treat it as a preview.</p></li>
-        <li class="glass"><span class="badge">Later</span><h3>Phone apps</h3><p>Native Android and iPhone apps that connect to your own server are planned but not started. The web app needs a connection and does not work offline.</p></li>
+        <li class="done glass"><span class="badge good">Built</span><h3>The web app</h3><p>A dashboard of charts and reports, fuel log, vehicles, optional service history, sharing, friends, import and export, API keys, administration and backups. Tested in CI against a real PostgreSQL database, including accessibility checks in light and dark themes.</p></li>
+        <li class="now glass"><span class="badge accent">Published</span><h3>Early builds</h3><p>Each update to the main branch publishes a Docker image to ghcr.io. There are no version numbers or release notes yet, so back up before you update.</p></li>
+        <li class="glass"><span class="badge">Know first</span><h3>No outside audit</h3><p>AI agents have done security reviews of the code. No outside firm has audited it.</p></li>
       </ol>
     </section>
 
@@ -208,18 +220,19 @@ docker compose up -d
         <h2 id="faq-title">FAQ</h2>
       </div>
       <div class="faq">
-        <details class="glass"><summary>Can I use it today?</summary><p>The code is on GitHub and runs from source with Docker Compose. There is no tagged release yet and the security review is still to come, so treat it as a preview rather than something to trust with years of records.</p></details>
-        <details class="glass"><summary>Is the demo the real app?</summary><p>It is a mock-up built with the app's own styles and running on sample data in your browser. The screens and rules match the app, but nothing talks to a server.</p></details>
+        <details class="glass"><summary>Can I use it today?</summary><p>Yes, as an early project. The quick start above runs the published image. It is young and has no numbered releases, so keep backups and do not make it your only copy of records you care about.</p></details>
+        <details class="glass"><summary>Has it had a security review?</summary><p>AI agents have reviewed parts of the code for security, including sign-in and API keys. That is not the same as an audit by an outside firm, and there has not been one. The source is open, so you can check it yourself.</p></details>
+        <details class="glass"><summary>Is the demo the real app?</summary><p>No. It is a mock-up built with the app's own styles and running on sample data in your browser. It follows the main screens and rules on a wide screen, but leaves out service history, settings, administration, API keys and the phone layout. Nothing talks to a server.</p></details>
         <details class="glass"><summary>Does this site track me?</summary><p>No. There are no analytics, no cookies, no third-party requests and no sign-up forms. The demo keeps everything in memory and forgets it when you leave.</p></details>
-        <details class="glass"><summary>Where does my data live?</summary><p>On your own server. {{name}} is self-hosted, so there is no central service holding your vehicle history, and it never phones home.</p></details>
+        <details class="glass"><summary>Where does my data live?</summary><p>On your own server. {{name}} is self-hosted, so there is no central service holding your vehicle history, and it never phones home. Your server contacts other services only for features you set up or choose: your email server, your sign-in provider, and Gravatar if someone opts in, which sends it a hash of their email address.</p></details>
         <details class="glass"><summary>Is it free?</summary><p>It is open source under AGPL-3.0, so you can run it yourself at no cost beyond your own hosting.</p></details>
-        <details class="glass"><summary>Will there be phone apps?</summary><p>Native Android and iPhone apps are planned for later, after the first release. They have not been started.</p></details>
+        <details class="glass"><summary>Is there a phone app?</summary><p>Use the web app. It has a phone layout and can be added to your home screen. Native apps are not being worked on now.</p></details>
       </div>
     </section>
 
     <section class="band final" aria-labelledby="final-title">
       <h2 id="final-title">Follow the build</h2>
-      <p class="section-lead">Watch or star the repository to see {{name}} reach its first release.</p>
+      <p class="section-lead">Watch or star the repository for updates, or open an issue if something is wrong.</p>
       <p class="cta-row"><a class="button" href="{{followUrl}}"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg>Follow on GitHub</a></p>
     </section>
   </main>
