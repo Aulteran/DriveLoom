@@ -99,7 +99,10 @@ export function authRoutes(ctx: AuthContext): Route[] {
     r('GET', '/v1/auth/instance', 'none', async () => {
       const empty = !(await ctx.db.query('SELECT 1 FROM users LIMIT 1')).rowCount;
       return ok(200, {
-        registration: ctx.config.registration, password_login: ctx.config.passwordEnabled, oidc: !!ctx.oidc, email_recovery: !!ctx.mailer,
+        // Without a provider, provider-only registration admits no one: report it as closed.
+        registration: ctx.config.registration === 'oidc' && !ctx.oidc ? 'closed' : ctx.config.registration,
+        password_login: ctx.config.passwordEnabled, oidc: !!ctx.oidc, email_recovery: !!ctx.mailer,
+        oidc_button_text: ctx.oidc ? ctx.config.oidcButtonText ?? ctx.integrations?.oidcButtonText ?? null : null,
         needs_setup: empty, setup_token_required: empty && ctx.config.setupToken !== null,
         default_units: await getInstanceDefaults(ctx.db),
       });

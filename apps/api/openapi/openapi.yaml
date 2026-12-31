@@ -221,9 +221,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [registration, password_login, oidc, email_recovery, needs_setup, setup_token_required, default_units]
+                required: [registration, password_login, oidc, oidc_button_text, email_recovery, needs_setup, setup_token_required, default_units]
                 properties:
-                  registration: { type: string, enum: [open, closed] }
+                  registration: { type: string, enum: [open, closed, oidc], description: '`oidc`: new accounts come from the identity provider (or an invitation). Reported as `closed` when no provider is configured.' }
+                  oidc_button_text: { type: [string, 'null'], description: 'Operator-chosen label of the identity-provider sign-in button; null uses the client default.' }
                   password_login: { type: boolean }
                   oidc: { type: boolean }
                   email_recovery: { type: boolean }
@@ -3298,8 +3299,10 @@ components:
       properties: { sentTo: { type: string } }
     OidcSettings:
       type: object
-      required: [source, enabled, configured, issuer, clientId, hasClientSecret, secretUnreadable, redirectUri]
+      required: [source, enabled, configured, issuer, clientId, hasClientSecret, secretUnreadable, redirectUri, buttonText, buttonTextFromEnv]
       properties:
+        buttonText: { type: string, description: 'Label of the sign-in button; empty means the client default.' }
+        buttonTextFromEnv: { type: boolean, description: '`DRIVELOOM_OIDC_BUTTON_TEXT` is set, so the label is read-only here.' }
         source: { type: string, enum: [env, database, none] }
         enabled: { type: boolean, description: 'The administrator switch. Off keeps the saved fields but the feature is not in use. Always true for `env`.' }
         configured: { type: boolean, description: 'The feature is actually in use: enabled, complete and readable.' }
@@ -3317,6 +3320,7 @@ components:
         issuer: { type: string, maxLength: 512, description: 'An https URL.' }
         clientId: { type: string, maxLength: 255 }
         clientSecret: { type: string, maxLength: 1024, description: 'Required the first time; omit to keep the stored secret.' }
+        buttonText: { type: [string, 'null'], maxLength: 60, description: 'Label of the sign-in button, no control characters. Omit to keep it; null or empty clears it. Ignored while the environment sets it.' }
     OidcTestResult:
       type: object
       required: [issuer, authorizationEndpoint]

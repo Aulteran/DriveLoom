@@ -7,7 +7,13 @@ import type { Mailer } from './mailer.ts';
 import { sha256Hex } from './crypto.ts';
 import type { Integrations } from '../admin/integrations.ts';
 
-export interface OidcClaims { issuer: string; subject: string; email: string | null; emailVerified: boolean }
+export interface OidcClaims {
+  issuer: string; subject: string; email: string | null; emailVerified: boolean;
+  /** Seconds since the epoch at which the provider authenticated the user, when the ID token says so. */
+  authTime?: number | null;
+  /** `name`, else `preferred_username`, from the ID token. */
+  displayName?: string | null;
+}
 /** Network-facing OIDC operations, injectable so tests need no identity provider. */
 export interface OidcProvider {
   authorizationUrl(a: { state: string; nonce: string; codeVerifier: string }): Promise<string>;

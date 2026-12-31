@@ -11,14 +11,16 @@ export interface AuthConfig {
   rpId: string;
   rpName: string;
   secureCookies: boolean;
-  /** 'open' allows self-registration; 'closed' only the bootstrap first user. */
-  registration: 'open' | 'closed';
+  /** 'open' allows self-registration; 'oidc' only through the identity provider (password sign-up behaves as closed); 'closed' only the bootstrap first user. */
+  registration: 'open' | 'closed' | 'oidc';
   passwordEnabled: boolean;
   /** Takes effect only when SMTP is configured; config loading fails otherwise. */
   requireEmailVerification: boolean;
   /** After a correct password, email a one-time code unless the account has an authenticator app. Needs SMTP. */
   emailSignInCodes: boolean;
   oidc: OidcConfig | null;
+  /** Sign-in button label from the environment; wins over the saved setting. */
+  oidcButtonText: string | null;
   /**
    * When set, the bootstrap registration (first account, which becomes the
    * administrator) must present this token. Unset keeps first-come bootstrap.
@@ -47,6 +49,7 @@ export function defaultConfig(over: Partial<AuthConfig> & Pick<AuthConfig, 'publ
     requireEmailVerification: false,
     emailSignInCodes: false,
     oidc: null,
+    oidcButtonText: null,
     setupToken: null,
     ipTrust: trustFromList([]),
     sessionTtlMs: 30 * 86_400_000,
@@ -74,6 +77,13 @@ export function oidcFromEnv(env: Record<string, string | undefined>, origin: str
   return issuer ? { issuer, clientId: need(env, 'DRIVELOOM_OIDC_CLIENT_ID'), clientSecret: need(env, 'DRIVELOOM_OIDC_CLIENT_SECRET'), redirectUri: `${origin}/v1/auth/oidc/callback` } : null;
 }
 
+export const BUTTON_TEXT_MAX = 60;
+export function oidcButtonTextFromEnv(env: Record<string, string | undefined>): string | null {
+  const t = env['DRIVELOOM_OIDC_BUTTON_TEXT'] ?? '';
+  if (t.trim().length > BUTTON_TEXT_MAX || /[\u0000-\u001f\u007f]/.test(t)) throw new Error(`DRIVELOOM_OIDC_BUTTON_TEXT must be at most ${BUTTON_TEXT_MAX} characters with no control characters`);
+  return t.trim() || null;
+}
+
 /**
  * `smtpConfigured` / `oidcConfigured` say whether a mailer / provider exists
  * from any source (environment or the administrator's saved settings).
@@ -88,7 +98,8 @@ export function configFromEnv(env: Record<string, string | undefined>, smtpConfi
   if (requireEmailVerification && !smtpConfigured) throw new Error('DRIVELOOM_REQUIRE_EMAIL_VERIFICATION=1 needs SMTP (DRIVELOOM_SMTP_URL and DRIVELOOM_SMTP_FROM)');
   const emailSignInCodes = env['DRIVELOOM_EMAIL_SIGN_IN_CODES'] === '1';
   if (emailSignInCodes && !smtpConfigured) throw new Error('DRIVELOOM_EMAIL_SIGN_IN_CODES=1 needs SMTP (DRIVELOOM_SMTP_URL and DRIVELOOM_SMTP_FROM)');
-  const registration = env['DRIVELOOM_REGISTRATION'] === 'open' ? 'open' : 'closed';
+  const r = env['DRIVELOOM_REGISTRATION'];
+  const registration = r === 'open' || r === 'oidc' ? r : 'closed';
   const oidc = oidcFromEnv(env, origin);
   const passwordEnabled = env['DRIVELOOM_PASSWORD_LOGIN'] !== '0';
   if (!passwordEnabled && !oidc && !oidcConfigured) throw new Error('password login disabled without OIDC leaves no primary sign-in method (passkeys alone cannot bootstrap)');
@@ -101,6 +112,7 @@ export function configFromEnv(env: Record<string, string | undefined>, smtpConfi
     emailSignInCodes,
     passwordEnabled,
     oidc,
+    oidcButtonText: oidcButtonTextFromEnv(env),
     setupToken: setupToken(env),
     secureCookies: u.protocol === 'https:',
     ipTrust: trustFromList((env['DRIVELOOM_TRUSTED_PROXIES'] ?? '').split(',').map((s) => s.trim()).filter(Boolean)),

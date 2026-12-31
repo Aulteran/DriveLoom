@@ -25,7 +25,7 @@ export function createOidcProvider(cfg: OidcConfig): OidcProvider {
     async authorizationUrl({ state, nonce, codeVerifier }) {
       const c = await get();
       return client.buildAuthorizationUrl(c, {
-        redirect_uri: cfg.redirectUri, scope: 'openid email', state, nonce,
+        redirect_uri: cfg.redirectUri, scope: 'openid email profile', state, nonce,
         code_challenge: await client.calculatePKCECodeChallenge(codeVerifier), code_challenge_method: 'S256',
       }).href;
     },
@@ -38,7 +38,11 @@ export function createOidcProvider(cfg: OidcConfig): OidcProvider {
       const tokens = await client.authorizationCodeGrant(c, new URL(callbackUrl), { pkceCodeVerifier: codeVerifier, expectedState: state, expectedNonce: nonce, idTokenExpected: true });
       const claims = tokens.claims();
       if (!claims) throw new Error('no id token');
-      return { issuer: claims.iss, subject: claims.sub, email: typeof claims['email'] === 'string' ? claims['email'].toLowerCase() : null, emailVerified: claims['email_verified'] === true };
+      const text = (k: string) => (typeof claims[k] === 'string' ? (claims[k] as string).trim() : '');
+      return {
+        issuer: claims.iss, subject: claims.sub, email: typeof claims['email'] === 'string' ? claims['email'].toLowerCase() : null, emailVerified: claims['email_verified'] === true,
+        authTime: typeof claims.auth_time === 'number' ? claims.auth_time : null, displayName: text('name') || text('preferred_username') || null,
+      };
     },
   };
 }
@@ -108,7 +112,7 @@ export async function callback(ctx: AuthContext, input: { query: URLSearchParams
   const userId = await withTx(ctx.db, async (tx) => {
     await tx.query('SELECT pg_advisory_xact_lock($1)', [BOOTSTRAP_LOCK]);
     const first = (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM users')).rows[0]!.n === 0;
-    if (!first && ctx.config.registration !== 'open') throw new HttpProblem(403, 'registration_closed', 'Registration is closed on this instance');
+    if (!first && ctx.config.registration === 'closed') throw new HttpProblem(403, 'registration_closed', 'Registration is closed on this instance');
     // Bootstrap through the identity provider honours the setup token too: with a
     // public provider, anyone with an account there could otherwise become admin.
     if (first && ctx.config.setupToken !== null && ch.data.setup !== true) throw new HttpProblem(403, 'setup_token_required', 'A valid setup token is required to create the first account');
@@ -116,7 +120,8 @@ export async function callback(ctx: AuthContext, input: { query: URLSearchParams
       throw new HttpProblem(409, 'oidc_link_required', 'An account with this email exists; sign in and link the identity from your account settings');
     }
     const id = uuidv7();
-    await tx.query('INSERT INTO users (id, email, instance_role, email_verified_at, created_at) VALUES ($1,$2,$3,$4,$4)', [id, claims.email, first ? 'admin' : 'user', ctx.now()]);
+    await tx.query('INSERT INTO users (id, email, display_name, instance_role, email_verified_at, created_at) VALUES ($1,$2,$3,$4,$5,$5)',
+      [id, claims.email, (claims.displayName ?? '').trim().slice(0, 80), first ? 'admin' : 'user', ctx.now()]);
     await tx.query('INSERT INTO oidc_identities (id, user_id, issuer, subject, email, created_at) VALUES ($1,$2,$3,$4,$5,$6)', [uuidv7(), id, claims.issuer, claims.subject, claims.email, ctx.now()]);
     await applySignupUnits(tx, id, first, parseUnits(ch.data.units ?? {}, 'units', false));
     await audit(tx, id, 'account.registered', id, { via: 'oidc', bootstrap_admin: first }, ctx.now());

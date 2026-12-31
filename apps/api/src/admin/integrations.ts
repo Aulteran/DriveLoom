@@ -8,7 +8,7 @@ import { HttpProblem } from '../http/problem.ts';
 import { invalid, obj } from '../http/validate.ts';
 import { createOidcProvider } from '../auth/oidc.ts';
 import { createSmtpMailer, createSmtpMailerFromOptions, type Mailer, type SmtpOptions, type SmtpSecurity } from '../auth/mailer.ts';
-import type { OidcConfig } from '../auth/config.ts';
+import { BUTTON_TEXT_MAX, type OidcConfig } from '../auth/config.ts';
 import type { OidcProvider } from '../auth/context.ts';
 import { decryptSecret, encryptSecret } from '../auth/crypto.ts';
 
@@ -17,11 +17,11 @@ export interface Factories { mailer(o: SmtpOptions): Mailer; oidc(c: OidcConfig)
 export const defaultFactories: Factories = { mailer: createSmtpMailerFromOptions, oidc: createOidcProvider };
 
 interface SmtpRow { enabled?: boolean; host: string; port: number; security: SmtpSecurity; username: string | null; from: string }
-interface OidcRow { enabled?: boolean; issuer: string; clientId: string }
+interface OidcRow { enabled?: boolean; issuer: string; clientId: string; buttonText?: string | null }
 type Stored<T> = { config: T; secret: string | null; unreadable: boolean };
 
 export interface SmtpView { source: Source; enabled: boolean; configured: boolean; host: string; port: number; security: SmtpSecurity; username: string; from: string; hasPassword: boolean; secretUnreadable: boolean }
-export interface OidcView { source: Source; enabled: boolean; configured: boolean; issuer: string; clientId: string; hasClientSecret: boolean; secretUnreadable: boolean; redirectUri: string }
+export interface OidcView { source: Source; enabled: boolean; configured: boolean; issuer: string; clientId: string; hasClientSecret: boolean; secretUnreadable: boolean; redirectUri: string; buttonText: string; buttonTextFromEnv: boolean }
 
 const SECURITY: readonly string[] = ['tls', 'starttls', 'none'];
 const clean = (v: unknown, what: string, max: number, required: boolean): string => {
@@ -56,21 +56,23 @@ export function parseSmtp(body: unknown): { settings: SmtpRow; enabled: boolean 
   return { settings: { host, port, security: security as SmtpSecurity, username: username || null, from }, enabled: parseEnabled(b['enabled']), password };
 }
 
-export function parseOidc(body: unknown): { settings: OidcRow; enabled: boolean | undefined; clientSecret: string | undefined } {
-  const b = obj(body, ['enabled', 'issuer', 'clientId', 'clientSecret']);
+export function parseOidc(body: unknown): { settings: OidcRow; enabled: boolean | undefined; clientSecret: string | undefined; buttonText?: string | null | undefined } {
+  const b = obj(body, ['enabled', 'issuer', 'clientId', 'clientSecret', 'buttonText']);
+  // Omitted keeps the saved label; null or an empty string clears it.
+  const buttonText = b['buttonText'] === undefined ? undefined : clean(b['buttonText'], 'buttonText', BUTTON_TEXT_MAX, false) || null;
   const issuer = clean(b['issuer'], 'issuer', 512, true);
   let u: URL;
   try { u = new URL(issuer); } catch { throw invalid('issuer must be a URL.'); }
   if (u.protocol !== 'https:' || u.search || u.hash || u.username) throw invalid('issuer must be an https URL with no query, fragment or credentials.');
   const clientId = clean(b['clientId'], 'clientId', 255, true);
   const clientSecret = b['clientSecret'] === undefined || b['clientSecret'] === '' ? undefined : clean(b['clientSecret'], 'clientSecret', 1024, true);
-  return { settings: { issuer, clientId }, enabled: parseEnabled(b['enabled']), clientSecret };
+  return { settings: { issuer, clientId }, enabled: parseEnabled(b['enabled']), clientSecret, buttonText };
 }
 
 /** Issuers compare without a trailing slash, as providers differ on it. */
 export const sameIssuer = (a: string, b: string): boolean => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
 
-export interface IntegrationEnv { smtp: { url: string; from: string } | null; oidc: OidcConfig | null }
+export interface IntegrationEnv { smtp: { url: string; from: string } | null; oidc: OidcConfig | null; oidcButtonText?: string | null }
 
 export class Integrations {
   mailer: Mailer | null = null;
@@ -90,6 +92,8 @@ export class Integrations {
   get redirectUri(): string { return `${this.origin}/v1/auth/oidc/callback`; }
   get smtpSource(): Source { return this.env.smtp ? 'env' : this.smtp ? 'database' : 'none'; }
   get oidcSource(): Source { return this.env.oidc ? 'env' : this.oidcStored ? 'database' : 'none'; }
+  /** Sign-in button label: the environment's, else the saved one. */
+  get oidcButtonText(): string | null { return this.env.oidcButtonText ?? this.oidcStored?.config.buttonText ?? null; }
   /** Issuer in force, from either source. */
   get oidcIssuer(): string | null { return this.env.oidc?.issuer ?? this.oidcStored?.config.issuer ?? null; }
 
@@ -127,7 +131,7 @@ export class Integrations {
     return { source: this.smtpSource, enabled: s ? s.config.enabled !== false : true, configured: !!this.mailer, host: s?.config.host ?? '', port: s?.config.port ?? 587, security: s?.config.security ?? 'starttls', username: s?.config.username ?? '', from: s?.config.from ?? '', hasPassword: !!s?.secret, secretUnreadable: !!s?.unreadable };
   }
   oidcView(): OidcView {
-    const base = { redirectUri: this.redirectUri };
+    const base = { redirectUri: this.redirectUri, buttonText: this.oidcButtonText ?? '', buttonTextFromEnv: !!this.env.oidcButtonText };
     if (this.env.oidc) return { ...base, source: 'env', enabled: true, configured: true, issuer: this.env.oidc.issuer, clientId: this.env.oidc.clientId, hasClientSecret: true, secretUnreadable: false };
     const s = this.oidcStored;
     return { ...base, source: this.oidcSource, enabled: s ? s.config.enabled !== false : true, configured: !!this.oidc, issuer: s?.config.issuer ?? '', clientId: s?.config.clientId ?? '', hasClientSecret: !!s?.secret, secretUnreadable: !!s?.unreadable };
@@ -153,7 +157,10 @@ export class Integrations {
     const prev = this.oidcStored && !this.oidcStored.unreadable ? this.oidcStored.secret : null;
     const secret = input.clientSecret ?? prev;
     if (!secret) throw invalid('clientSecret is required.');
-    await this.write('oidc', { ...input.settings, enabled: input.enabled ?? this.oidcStored?.config.enabled ?? true }, secret);
+    const saved = this.oidcStored?.config.buttonText ?? null;
+    // A label set by the environment is read-only here.
+    const buttonText = this.env.oidcButtonText || input.buttonText === undefined ? saved : input.buttonText;
+    await this.write('oidc', { ...input.settings, buttonText, enabled: input.enabled ?? this.oidcStored?.config.enabled ?? true }, secret);
     await this.load();
   }
   async clearOidc(): Promise<void> {
