@@ -3,7 +3,7 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -815,4 +815,37 @@ test('button label: environment over saved setting over the client default', { s
       });
     }, { integrations: true, integrationEnv: { smtp: null, oidc: null, oidcButtonText: fromEnv } });
   }
+});
+
+test('a request still uploading when its session is revoked or demoted is refused', { skip }, async () => {
+  await using({}, async (h) => {
+    for (const [email, evict, expected] of [
+      ['evicted@example.test', 'UPDATE sessions SET revoked_at = now() WHERE user_id = $1', 401],
+      ['demoted@example.test', "UPDATE users SET instance_role = 'user' WHERE id = $1", 403],
+    ] as const) {
+      const u = await person(h, email);
+      await h.ctx.db.query("UPDATE users SET instance_role = 'admin' WHERE id = $1", [u.userId]);
+      const session = (await h.auth.resolveSession(u.token))!;
+      let resolved!: () => void;
+      const seen = new Promise<void>((r) => { resolved = r; });
+      const app = createApp({
+        routes: adminRoutes(h.ctx), publicOrigin: ORIGIN, ipTrust: h.ctx.config.ipTrust,
+        authenticator: { resolveSession: async (t) => { const s = await h.auth.resolveSession(t); resolved(); return s; } },
+      });
+      const server = createServer((q, s) => void app(q, s));
+      await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+      try {
+        const body = '{}';
+        const req = request({ host: '127.0.0.1', port: (server.address() as AddressInfo).port, method: 'POST', path: '/v1/admin/invites',
+          headers: { cookie: `dl_session=${u.token}`, 'x-csrf-token': session.csrfToken, 'content-type': 'application/json', 'content-length': body.length } });
+        const status = new Promise<number>((res, rej) => { req.on('response', (r) => { r.resume(); res(r.statusCode!); }); req.on('error', rej); });
+        req.write(body.slice(0, 1));
+        await seen; // the session was accepted on the headers alone
+        await h.ctx.db.query(evict, [u.userId]);
+        req.end(body.slice(1));
+        assert.equal(await status, expected, email);
+        assert.equal((await rows(h, 'SELECT 1 FROM invites WHERE created_by = $1', [u.userId])).length, 0, email);
+      } finally { server.close(); server.closeAllConnections(); }
+    }
+  });
 });
