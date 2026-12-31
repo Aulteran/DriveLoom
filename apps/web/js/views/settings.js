@@ -8,6 +8,7 @@ import { unitFields, UNIT_KEYS } from '../units.js';
 import { icon } from '../icons.js';
 import * as ak from '../api-keys.js';
 import * as si from '../sign-in.js';
+import { picturePicker } from '../avatar.js';
 
 const SECTIONS = [['preferences', 'Preferences', 'sliders'], ['profile', 'Profile', 'user'], ['security', 'Security', 'key']];
 
@@ -79,7 +80,14 @@ function preferences() {
 // ---------- profile ----------
 function profile() {
   const a = state.account;
+  const who = a.displayName || a.email || '';
   return h('div', {},
+    h('section', { class: 'panel', 'aria-labelledby': 'pic-h' },
+      h('h2', { id: 'pic-h' }, 'Profile picture'),
+      picturePicker({
+        initials: (who[0] ?? '?').toUpperCase(), avatarClass: 'avatar',
+        confirm: ({ title, text, label }) => confirmDialog(`${title} ${text}`, label),
+      })),
     form({ class: 'panel' }, [
       h('h2', {}, 'Profile'),
       field('Email', h('input', { value: a.email, disabled: true }), a.emailVerified ? 'Verified.' : 'Not verified yet.'),

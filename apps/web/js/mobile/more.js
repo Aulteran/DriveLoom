@@ -6,6 +6,7 @@ import { state, defaultVehicle, serviceVisible } from '../core.js';
 import { UNIT } from '../format.js';
 import { installStatus } from './install.js';
 import { openAbout } from '../about.js';
+import { withPhoto } from '../avatar.js';
 
 const row = (href, ic, label, extra, sub) => h('li', {},
   h('a', { class: 'm-row', href }, icon(ic),
@@ -28,7 +29,7 @@ export async function moreView({ requests = 0, onSignOut }) {
   return h('div', { class: 'm-screen m-more' },
     h('h1', {}, 'More'),
     h('a', { class: 'm-profile', href: '#/settings/profile' },
-      h('span', { class: 'm-avatar m-avatar-lg', 'aria-hidden': 'true' }, initials),
+      withPhoto(h('span', { class: 'm-avatar m-avatar-lg', 'aria-hidden': 'true' }, initials), a.id, a.avatar?.version),
       h('span', { class: 'm-profile-text' }, h('strong', {}, a.displayName || a.email), h('span', {}, [a.displayName ? a.email : null, admin ? 'Administrator' : null].filter(Boolean).join(' · ') || 'Your profile')),
       icon('next', 'icon m-row-next')),
     group('More', [

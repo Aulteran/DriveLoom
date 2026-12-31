@@ -9,6 +9,7 @@ import type { Id } from '../types.ts';
 import { withTx } from '../db.ts';
 import { audit, normaliseEmail, rateLimit, sameIssuer, type AuthContext } from '../auth/context.ts';
 import { Integrations, parseOidc, parseSmtp } from './integrations.ts';
+import { avatarVersionSql, viewerParams } from '../avatars/visibility.ts';
 import { resetSignInMode } from '../auth/sign-in-mode.ts';
 import { randomToken, sha256Hex } from '../auth/crypto.ts';
 import { requireFresh, revokeAll } from '../auth/sessions.ts';
@@ -69,12 +70,12 @@ export function adminRoutes(ctx: AuthContext): Route[] {
 
   return [
     { method: 'GET', path: '/v1/admin/users', async handler(r) {
-      admin(r);
+      const viewer = admin(r);
       const { rows } = await ctx.db.query(
-        `SELECT u.id, u.email, u.display_name, u.instance_role, u.status, u.created_at, u.sign_in_mode,
+        `SELECT u.id, u.email, u.display_name, u.instance_role, u.status, u.created_at, u.sign_in_mode, ${avatarVersionSql('u.id', '$1', '$2')} AS avatar_version,
                 (SELECT count(*)::int FROM vehicle_members m WHERE m.user_id = u.id AND m.role = 'owner') AS owned
-           FROM users u WHERE u.status <> 'deleted' ORDER BY u.id`);
-      return { status: 200, body: { items: rows.map((u) => ({ id: u.id, email: u.email, displayName: u.display_name, instanceRole: u.instance_role, status: u.status, createdAt: u.created_at.toISOString(), ownedVehicleCount: u.owned, signInMode: u.sign_in_mode })) } };
+           FROM users u WHERE u.status <> 'deleted' ORDER BY u.id`, viewerParams(viewer));
+      return { status: 200, body: { items: rows.map((u) => ({ id: u.id, email: u.email, displayName: u.display_name, instanceRole: u.instance_role, status: u.status, createdAt: u.created_at.toISOString(), ownedVehicleCount: u.owned, signInMode: u.sign_in_mode, avatarVersion: u.avatar_version })) } };
     } },
     { method: 'PUT', path: '/v1/admin/users/:userId/status', async handler(r) {
       admin(r);

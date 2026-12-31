@@ -21,6 +21,7 @@ import type { FuelService } from '../fuel/service.ts';
 import type { VehicleService } from '../vehicles/service.ts';
 import { canManageComparison } from '../vehicles/permissions.ts';
 import { auditAs } from '../audit.ts';
+import { avatarVersionSql, viewerParams } from '../avatars/visibility.ts';
 
 export const WINDOWS = { '30d': 30, '90d': 90, '365d': 365, all: null } as const;
 export type WindowKey = keyof typeof WINDOWS;
@@ -62,11 +63,12 @@ export class FriendService {
   }
 
   async list(p: SessionPrincipal) {
-    const { rows } = await this.#pool.query<{ id: Id; status: string; mine: boolean; other_id: Id; display_name: string; email: string; created_at: Date; accepted_at: Date | null }>(
-      `SELECT f.id, f.status, f.requester_id = $1 AS mine, u.id AS other_id, u.display_name, u.email, f.created_at, f.accepted_at
+    const { rows } = await this.#pool.query<{ id: Id; status: string; mine: boolean; other_id: Id; display_name: string; email: string; created_at: Date; accepted_at: Date | null; avatar_version: string | null }>(
+      `SELECT f.id, f.status, f.requester_id = $1 AS mine, u.id AS other_id, u.display_name, u.email, f.created_at, f.accepted_at,
+              ${avatarVersionSql('u.id', '$2', '$3')} AS avatar_version
          FROM friendships f JOIN users u ON u.id = CASE WHEN f.requester_id = $1 THEN f.addressee_id ELSE f.requester_id END
-        WHERE (f.requester_id = $1 OR f.addressee_id = $1) AND u.status = 'active' ORDER BY f.id`, [p.userId]);
-    const person = (r: (typeof rows)[number]) => ({ id: r.id, userId: r.other_id, displayName: r.display_name, email: r.email });
+        WHERE (f.requester_id = $1 OR f.addressee_id = $1) AND u.status = 'active' ORDER BY f.id`, [p.userId, ...viewerParams(p)]);
+    const person = (r: (typeof rows)[number]) => ({ id: r.id, userId: r.other_id, displayName: r.display_name, email: r.email, avatarVersion: r.avatar_version });
     return {
       friends: rows.filter((r) => r.status === 'accepted').map((r) => ({ ...person(r), since: r.accepted_at!.toISOString() })),
       incoming: rows.filter((r) => r.status === 'pending' && !r.mine).map((r) => ({ ...person(r), requestedAt: r.created_at.toISOString() })),

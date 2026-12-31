@@ -19,6 +19,8 @@ export interface AuthConfig {
   /** After a correct password, email a one-time code unless the account has an authenticator app. Needs SMTP. */
   emailSignInCodes: boolean;
   oidc: OidcConfig | null;
+  /** Extra hosts, besides the identity provider's own origin, that its profile pictures may be fetched from. */
+  avatarHosts: readonly string[];
   /** Sign-in button label from the environment; wins over the saved setting. */
   oidcButtonText: string | null;
   /**
@@ -49,6 +51,7 @@ export function defaultConfig(over: Partial<AuthConfig> & Pick<AuthConfig, 'publ
     requireEmailVerification: false,
     emailSignInCodes: false,
     oidc: null,
+    avatarHosts: [],
     oidcButtonText: null,
     setupToken: null,
     ipTrust: trustFromList([]),
@@ -75,6 +78,15 @@ export function smtpFromEnv(env: Record<string, string | undefined>): { url: str
 export function oidcFromEnv(env: Record<string, string | undefined>, origin: string): OidcConfig | null {
   const issuer = env['DRIVELOOM_OIDC_ISSUER'];
   return issuer ? { issuer, clientId: need(env, 'DRIVELOOM_OIDC_CLIENT_ID'), clientSecret: need(env, 'DRIVELOOM_OIDC_CLIENT_SECRET'), redirectUri: `${origin}/v1/auth/oidc/callback` } : null;
+}
+
+/** DRIVELOOM_AVATAR_HOSTS: comma-separated exact hostnames, no scheme, port or wildcard. */
+export function avatarHostsFromEnv(env: Record<string, string | undefined>): string[] {
+  const hosts = (env['DRIVELOOM_AVATAR_HOSTS'] ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+  const label = '[a-z0-9]([a-z0-9-]*[a-z0-9])?';
+  const bad = hosts.find((h) => !new RegExp(`^${label}(\\.${label})*$`).test(h));
+  if (bad !== undefined) throw new Error(`DRIVELOOM_AVATAR_HOSTS must list host names only, such as cdn.example.com (found "${bad}")`);
+  return hosts;
 }
 
 export const BUTTON_TEXT_MAX = 60;
@@ -112,6 +124,7 @@ export function configFromEnv(env: Record<string, string | undefined>, smtpConfi
     emailSignInCodes,
     passwordEnabled,
     oidc,
+    avatarHosts: avatarHostsFromEnv(env),
     oidcButtonText: oidcButtonTextFromEnv(env),
     setupToken: setupToken(env),
     secureCookies: u.protocol === 'https:',

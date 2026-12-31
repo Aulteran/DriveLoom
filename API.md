@@ -2,7 +2,7 @@
 
 The complete reference for the DriveLoom HTTP API: how to authenticate, how personal API keys and their permissions work, every endpoint, and the rules for imports, retries, errors and rate limits.
 
-This document describes API **0.11.0**. The contract itself, [`apps/api/openapi/openapi.yaml`](apps/api/openapi/openapi.yaml), is the source of truth; every running instance also serves it (see [Versioning](#versioning-and-the-served-contract)), together with interactive documentation, and the copy your server serves always matches the server you are talking to. If this file and a running server ever disagree, trust the server.
+This document describes API **0.12.0**. The contract itself, [`apps/api/openapi/openapi.yaml`](apps/api/openapi/openapi.yaml), is the source of truth; every running instance also serves it (see [Versioning](#versioning-and-the-served-contract)), together with interactive documentation, and the copy your server serves always matches the server you are talking to. If this file and a running server ever disagree, trust the server.
 
 ## Contents
 
@@ -29,7 +29,7 @@ DriveLoom is a self-hosted fuel and service tracker. Its API is the one the web 
 | Base URL | `https://your-host/v1` (replace `your-host` with the address of your instance; every path in the contract begins with `/v1/`) |
 | Format | JSON (`application/json`). The exceptions are raw uploads (receipts, vehicle photos), downloads (receipts, photos, CSV and JSON exports) and the served contract. |
 | Errors | RFC 9457 problem details (`application/problem+json`), see [Errors](#8-errors) |
-| Contract | OpenAPI 3.1, API version `0.11.0` |
+| Contract | OpenAPI 3.1, API version `0.12.0` |
 | Status | Pre-release. The contract is versioned and tested, but treat it as 0.x. |
 
 ### Conventions
@@ -46,7 +46,7 @@ DriveLoom is a self-hosted fuel and service tracker. Its API is the one the web 
 
 ### Versioning and the served contract
 
-- `GET /v1/version` returns `{ "server": "...", "api": "0.11.0", "schema": 21, "commit": null, "build_date": null }`. `api` is the contract version, `info.version` of the OpenAPI document, which is semantic versioning (`MAJOR.MINOR.PATCH`). A client can read it at start-up and refuse to run against a server it does not know.
+- `GET /v1/version` returns `{ "server": "...", "api": "0.12.0", "schema": 22, "commit": null, "build_date": null }`. `api` is the contract version, `info.version` of the OpenAPI document, which is semantic versioning (`MAJOR.MINOR.PATCH`). A client can read it at start-up and refuse to run against a server it does not know.
 - Every instance serves, without authentication and outside `/v1`:
 
   | Path | What |
@@ -465,7 +465,7 @@ Liveness and database readiness. No authentication. `200 { "status": "ok", "data
 Server, API and schema versions. No authentication.
 
 ```json
-{ "server": "0.0.0", "api": "0.11.0", "schema": 21, "commit": null, "build_date": null }
+{ "server": "0.0.0", "api": "0.12.0", "schema": 22, "commit": null, "build_date": null }
 ```
 
 `api` is the contract version (`info.version` of the OpenAPI document), `server` the release, `schema` the latest applied database migration. `commit` and `build_date` identify the build of the published image (the Docker build arguments `DRIVELOOM_BUILD_COMMIT` and `DRIVELOOM_BUILD_DATE`); both are `null` on a development build.
@@ -977,6 +977,16 @@ None of these can be called with an API key (`403 api_key_not_allowed`). They ar
 | `GET /v1/auth/oidc/callback` | OpenID Connect redirect target |
 | `DELETE /v1/auth/oidc/identities/{id}` | Unlink an OpenID Connect identity |
 
+#### Profile pictures
+
+A person's picture is shown only to themselves, instance administrators, accepted friends and people who share a vehicle with them. Friend entries, vehicle members and the administrator's user list carry `avatarVersion` (`null` without a picture you may see, and always for API keys). `GET /v1/auth/session` reports your own choice as `account.avatar` (`source`, `version`, `providerAvailable`, `checkedAt`).
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /v1/users/{userId}/avatar` | The picture. `404 avatar_not_found` for no picture, no permission or no such person. `?v=<avatarVersion>` allows a day of private caching. |
+| `PUT /v1/auth/avatar/image` | Upload a JPEG, PNG or WebP body (5 MiB, 2048 pixels a side; metadata is removed). 30 per hour. |
+| `PUT /v1/auth/avatar` | Body `{ "source": "none" }`, `"gravatar"` or `"provider"`. `none` deletes the picture. `gravatar` is opt-in and sends a hash of your email to Gravatar. Fetched pictures are checked again daily, and the provider's also at every sign-in with it. `409 avatar_unavailable` without a provider picture, `502 avatar_fetch_failed` (nothing changed), `409 avatar_changed` if another change overtook this one. 10 fetching changes per 10 minutes. |
+
 #### Vehicle management, membership and personal settings
 
 | Endpoint | Purpose |
@@ -1306,6 +1316,9 @@ An unknown path is `404 not_found`; a known path with the wrong method is `405 m
 | --- | --- | --- |
 | 404 | `vehicle_not_found` | No such vehicle, you are not a member, or it is outside the key's scope |
 | 404 | `fill_up_not_found`, `service_visit_not_found`, `attachment_not_found`, `maintenance_task_not_found`, `maintenance_preset_not_found`, `image_not_found` | The record does not exist on that vehicle |
+| 404 | `avatar_not_found` | No profile picture you may see |
+| 409 | `avatar_unavailable`, `avatar_changed` | The sign-in provider has supplied no picture; or the picture settings changed meanwhile |
+| 502 | `avatar_fetch_failed` | The picture could not be fetched; nothing changed |
 | 404 | `module_disabled` | The Service module is off on this instance |
 | 404 | `user_not_found`, `invite_not_found`, `friendship_not_found`, `module_not_found`, `oidc_not_configured` | Administration and social lookups |
 | 409 | `vehicle_archived` | The vehicle is archived; writes are refused |

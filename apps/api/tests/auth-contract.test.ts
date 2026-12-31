@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { parse } from 'yaml';
 import { authRoutes } from '../src/auth/routes.ts';
+import { avatarRoutes } from '../src/avatars/routes.ts';
 import type { AuthContext } from '../src/auth/context.ts';
 
 const doc = parse(await readFile(new URL('../openapi/openapi.yaml', import.meta.url), 'utf8'));
-const routes = authRoutes({} as AuthContext);
+const routes = [...authRoutes({} as AuthContext), ...avatarRoutes({} as AuthContext).filter((r) => r.path.startsWith('/v1/auth/'))];
 const key = (m: string, p: string) => `${m.toUpperCase()} ${p.replace(/:(\w+)/g, '{$1}')}`;
 
 test('every auth route is in the OpenAPI document and vice versa', () => {
