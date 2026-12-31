@@ -16,7 +16,8 @@ export interface OidcClaims {
 }
 /** Network-facing OIDC operations, injectable so tests need no identity provider. */
 export interface OidcProvider {
-  authorizationUrl(a: { state: string; nonce: string; codeVerifier: string }): Promise<string>;
+  /** `reauth` asks the provider to authenticate the user again instead of reusing its own session. */
+  authorizationUrl(a: { state: string; nonce: string; codeVerifier: string; reauth?: boolean }): Promise<string>;
   /** Must verify the ID token signature, issuer, audience, expiry and `nonce`, using PKCE. */
   /** Optional: fetch the provider's discovery document (the admin "test connection" button). */
   discover?(): Promise<{ issuer: string; authorizationEndpoint: string | null }>;
@@ -32,6 +33,9 @@ export interface AuthContext {
   readonly integrations?: Integrations;
   readonly now: () => Date;
 }
+
+/** Issuers compare without a trailing slash, as providers differ on it. */
+export const sameIssuer = (a: string, b: string): boolean => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
 
 export const problem = {
   invalidCredentials: () => new HttpProblem(401, 'invalid_credentials', 'Invalid email or password'),

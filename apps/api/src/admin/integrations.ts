@@ -69,9 +69,6 @@ export function parseOidc(body: unknown): { settings: OidcRow; enabled: boolean 
   return { settings: { issuer, clientId }, enabled: parseEnabled(b['enabled']), clientSecret, buttonText };
 }
 
-/** Issuers compare without a trailing slash, as providers differ on it. */
-export const sameIssuer = (a: string, b: string): boolean => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
-
 export interface IntegrationEnv { smtp: { url: string; from: string } | null; oidc: OidcConfig | null; oidcButtonText?: string | null }
 
 export class Integrations {
