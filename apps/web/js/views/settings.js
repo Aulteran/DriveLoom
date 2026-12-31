@@ -7,13 +7,15 @@ import { dateTime } from '../format.js';
 import { unitFields, UNIT_KEYS } from '../units.js';
 import { icon } from '../icons.js';
 import * as ak from '../api-keys.js';
+import * as si from '../sign-in.js';
 
 const SECTIONS = [['preferences', 'Preferences', 'sliders'], ['profile', 'Profile', 'user'], ['security', 'Security', 'key']];
 
 /**
- * Run `fn`; when the server answers reauth_required, ask for the password or
- * an authenticator code, confirm it, and run `fn` once more. `ask` shows the
- * prompt and resolves true once /v1/auth/reauth succeeded (the phone passes a sheet).
+ * Run `fn`; when the server answers reauth_required, ask the person to confirm
+ * it is them and run `fn` once more. `ask` shows the prompt and resolves true
+ * once that succeeded (the phone passes a sheet). Through the identity provider
+ * it leaves the page instead.
  */
 export async function withFreshSignIn(fn, ask = reauthDialog) {
   try { return await fn(); } catch (err) {
@@ -23,35 +25,38 @@ export async function withFreshSignIn(fn, ask = reauthDialog) {
   }
 }
 
-function reauthDialog() {
-  const creds = state.account?.credentials ?? {};
+async function reauthDialog(target) {
+  await si.reloadAccount();
   return new Promise((resolve) => {
-    if (!creds.password && !creds.totp) {
-      toast('Please sign out and sign in again to confirm this change.');
-      resolve(false); return;
-    }
-    const box = errorBox();
-    let done = false;
-    const finish = (v) => { if (!done) { done = true; d.close(); resolve(v); } };
-    const f = h('form', {},
-      h('h2', {}, 'Confirm it is you'),
-      h('p', { class: 'muted' }, 'This change needs a recent sign-in.'),
-      box,
-      creds.password ? field('Password', h('input', { name: 'password', type: 'password', autocomplete: 'current-password' })) : null,
-      creds.totp ? field(creds.password ? 'Or an authenticator code' : 'Authenticator code', h('input', { name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6 })) : null,
-      h('div', { class: 'row' }, h('button', { type: 'submit' }, 'Confirm'), h('button', { type: 'button', class: 'secondary', onclick: () => finish(false) }, 'Cancel')));
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const v = Object.fromEntries(new FormData(f));
-      try {
-        await post('/v1/auth/reauth', v.password ? { password: v.password } : { code: (v.code ?? '').trim() });
-        finish(true);
-      } catch (err) { showError(box, err); }
+    let done = false, d = null;
+    const finish = (v) => { if (!done) { done = true; d?.close(); resolve(v); } };
+    const f = si.reauthForm({
+      target, done: () => finish(true),
+      title: [h('h2', { id: 'si-reauth-h' }, 'Confirm it is you'), h('p', { class: 'muted' }, target ? 'Confirm with what you will sign in with from now on.' : 'This change needs a recent sign-in.')],
+      actions: [h('button', { type: 'button', class: 'secondary', onclick: () => finish(false) }, 'Cancel')],
     });
-    const d = h('dialog', {}, f);
+    if (!f) { toast(si.NOTHING_TO_CONFIRM_WITH); resolve(false); return; }
+    d = h('dialog', { 'aria-labelledby': 'si-reauth-h' }, f);
     d.addEventListener('close', () => { d.remove(); finish(false); });
     document.body.append(d); d.showModal();
-    f.querySelector('input')?.focus();
+    f.querySelector('input, button')?.focus();
+  });
+}
+
+/** The warning before the password goes; resolves true to carry on to the confirmation. */
+function switchDialog(mode, lines) {
+  return new Promise((resolve) => {
+    let ok = false;
+    const d = h('dialog', { 'aria-labelledby': 'si-switch-h' },
+      h('h2', { id: 'si-switch-h' }, 'Switch to passwordless?'),
+      h('p', {}, h('strong', {}, si.MODE_LABEL[mode])),
+      lines.map((l) => h('p', {}, l)),
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'danger', onclick: () => { ok = true; d.close(); } }, 'Continue'),
+        h('button', { type: 'button', class: 'secondary', onclick: () => d.close() }, 'Cancel')));
+    d.addEventListener('close', () => { d.remove(); resolve(ok); });
+    document.body.append(d); d.showModal();
+    d.querySelector('button.secondary').focus();
   });
 }
 
@@ -110,9 +115,11 @@ const act = (label, fn, cls = 'secondary') => h('button', { class: cls, onclick:
   catch (err) { toast(err.message); btn.disabled = false; }
 } }, label);
 
-function passwordPanel(c) {
-  return form({ class: 'panel' }, [
-    h('h2', {}, 'Password'),
+const part = (title, ...body) => h('div', { class: 'si-part' }, h('h3', {}, title), ...body);
+
+function passwordPart(c, passwordless) {
+  if (passwordless) return part('Password', h('p', { class: 'muted' }, si.NOT_WHILE_PASSWORDLESS));
+  return part('Password', form({}, [
     c.password ? field('Current password', h('input', { name: 'current_password', type: 'password', autocomplete: 'current-password', required: true })) : h('p', { class: 'muted' }, 'You sign in without a password. You can add one.'),
     field('New password', h('input', { name: 'new_password', type: 'password', autocomplete: 'new-password', minlength: 12, required: true }), 'At least 12 characters. Changing it signs out your other sessions.'),
     h('div', { class: 'row' },
@@ -126,11 +133,37 @@ function passwordPanel(c) {
     await withFreshSignIn(() => put('/v1/auth/password', { current_password: v.current_password, new_password: v.new_password }));
     el.reset(); await refreshSession(); render();
     return 'Password saved.';
-  });
+  }));
 }
 
-function totpPanel(c) {
+/** Everything about how this account signs in, in one panel. */
+function signInPanel(account, pending) {
+  const c = account.credentials;
+  const passwordless = account.signInMode !== 'any';
+  return h('section', { class: 'panel', id: 'sign-in', 'aria-labelledby': 'si-h' },
+    h('h2', { id: 'si-h' }, 'How you sign in'),
+    h('p', {}, h('strong', {}, si.MODE_LABEL[account.signInMode]), '. ', h('span', { class: 'muted' }, si.modeSentence(account.signInMode))),
+    passwordPart(c, passwordless),
+    passkeyPart(c), oidcPart(c),
+    h('div', { class: 'si-part' }, si.modePicker({
+      account, pending,
+      apply: async (mode, returned) => {
+        const out = await si.switchSignInMode(mode, { account, confirm: switchDialog, ask: reauthDialog, fresh: withFreshSignIn, returned });
+        if (!out) return;
+        si.forgetArrival();
+        await refreshSession(); await render();
+        toast(mode === 'any' && !state.account.credentials.password ? 'You can now add a password.' : si.switchedMessage(mode));
+        document.getElementById('si-h')?.scrollIntoView();
+      },
+    })));
+}
+
+function totpPanel(c, passwordless) {
   const panel = h('section', { class: 'panel' }, h('h2', {}, 'Authenticator app'));
+  if (passwordless) {
+    panel.append(h('p', { class: 'muted' }, si.NOT_WHILE_PASSWORDLESS));
+    return panel;
+  }
   if (c.totp) {
     panel.append(
       h('p', {}, 'Two-step sign-in is on. ', h('span', { class: 'muted' }, `${c.recoveryCodesRemaining} recovery codes left.`)),
@@ -169,9 +202,8 @@ function totpPanel(c) {
   return panel;
 }
 
-function passkeyPanel(c) {
-  return h('section', { class: 'panel' },
-    h('h2', {}, 'Passkeys'),
+function passkeyPart(c) {
+  return part('Passkeys',
     c.passkeys.length ? h('ul', { class: 'list' }, c.passkeys.map((k) => h('li', { class: 'row spread' },
       h('div', {}, h('strong', {}, k.label || 'Passkey'), h('div', { class: 'small muted' }, `Added ${dateTime(k.created_at)}`, k.last_used_at ? ` · last used ${dateTime(k.last_used_at)}` : '')),
       act('Remove', async () => {
@@ -191,10 +223,9 @@ function passkeyPanel(c) {
       : h('p', { class: 'small muted' }, 'This browser does not support passkeys.'));
 }
 
-function oidcPanel(c) {
+function oidcPart(c) {
   if (!state.instance.oidc && !c.oidc.length) return null;
-  return h('section', { class: 'panel' },
-    h('h2', {}, 'Identity provider'),
+  return part(si.providerName() ?? 'Identity provider',
     c.oidc.length ? h('ul', { class: 'list' }, c.oidc.map((i) => h('li', { class: 'row spread' },
       h('div', {}, h('strong', {}, i.email ?? 'Linked identity'), h('div', { class: 'small muted' }, i.issuer)),
       act('Unlink', async () => {
@@ -202,7 +233,7 @@ function oidcPanel(c) {
         await withFreshSignIn(() => del(`/v1/auth/oidc/identities/${i.id}`));
         return 'Identity unlinked.';
       })))) : h('p', { class: 'muted' }, 'Not linked.'),
-    state.instance.oidc ? act('Link an identity', async () => {
+    state.instance.oidc ? act(si.linkButtonText(), async () => {
       const { authorization_url } = await withFreshSignIn(() => post('/v1/auth/oidc/start', { mode: 'link' }));
       location.assign(authorization_url);
       return false;
@@ -317,15 +348,19 @@ function developerPanel() {
 
 async function security(query) {
   await refreshSession();
-  const c = state.account.credentials;
+  const account = state.account;
+  const { notice, pending } = si.arrival(query);
+  const addPassword = account.signInMode === 'any' && !account.credentials.password;
   return h('div', {},
-    query.get('linked') === '1' ? h('p', { class: 'notice' }, 'Your identity provider is linked.') : null,
-    passwordPanel(c), totpPanel(c), passkeyPanel(c), oidcPanel(c), await sessionsPanel(), await apiKeysPanel(), developerPanel());
+    si.noticeNode(notice),
+    addPassword ? h('p', { class: 'notice' }, 'You have no password. You can add one below.') : null,
+    signInPanel(account, pending), totpPanel(account.credentials, account.signInMode !== 'any'),
+    await sessionsPanel(), await apiKeysPanel(), developerPanel());
 }
 
 export async function settingsView(section, query) {
-  // The identity-provider link flow returns to #/account?linked=1.
-  if (query.get('linked') === '1') section = 'security';
+  // Linking and confirming with the identity provider return to #/account?linked=1, ?reauthed=1 or ?error=.
+  if (query.get('linked') === '1' || query.get('reauthed') === '1' || query.has('error')) section = 'security';
   if (!SECTIONS.some(([k]) => k === section)) section = 'preferences';
   const body = section === 'security' ? await security(query) : section === 'profile' ? profile() : preferences();
   return h('div', {},

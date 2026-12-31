@@ -2,10 +2,9 @@
 // and Administration screens: grouped list rows, explicit action buttons that
 // refuse to write offline, confirm and re-authentication sheets, and a
 // copyable read-only value. Business rules stay in the shared views and the API.
-import { post } from '../api.js';
-import { h, form, field, errorBox, showError, toast } from '../ui.js';
+import { h, form, toast } from '../ui.js';
 import { icon } from '../icons.js';
-import { state } from '../core.js';
+import { reauthForm, reloadAccount, NOTHING_TO_CONFIRM_WITH } from '../sign-in.js';
 import { withFreshSignIn as fresh } from '../views/settings.js';
 import { openSheet } from './sheet.js';
 
@@ -90,31 +89,16 @@ export function confirmSheet({ title, text, confirm = 'Confirm', danger = true }
   });
 }
 
-/** Re-authentication as a sheet: password or authenticator code, then POST /v1/auth/reauth. */
-export function reauthSheet() {
-  const creds = state.account?.credentials ?? {};
+/** Re-authentication as a sheet, offering what the account may use; `target` limits it to what a mode switch will keep. */
+export async function reauthSheet(target) {
+  await reloadAccount();
   return new Promise((resolve) => {
-    if (!creds.password && !creds.totp) {
-      toast('Please sign out and sign in again to confirm this change.');
-      resolve(false); return;
-    }
-    let ok = false;
-    const box = errorBox();
-    const f = h('form', { class: 'm-form' },
-      box,
-      creds.password ? field('Password', h('input', { name: 'password', type: 'password', autocomplete: 'current-password', enterkeyhint: 'done' })) : null,
-      creds.totp ? field(creds.password ? 'Or an authenticator code' : 'Authenticator code', h('input', { name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, enterkeyhint: 'done' })) : null,
-      h('button', { type: 'submit', class: 'm-wide' }, 'Confirm'));
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const v = Object.fromEntries(new FormData(f));
-      try {
-        await post('/v1/auth/reauth', v.password ? { password: v.password } : { code: (v.code ?? '').trim() });
-        ok = true; s.close();
-      } catch (err) { showError(box, err); }
-    });
-    const s = openSheet({ title: 'Confirm it’s you', sub: 'This change needs a recent sign-in.', content: f, onClose: () => resolve(ok) });
-    f.querySelector('input')?.focus();
+    let ok = false, s = null;
+    const f = reauthForm({ target, done: () => { ok = true; s.close(); }, submitClass: 'm-wide' });
+    if (!f) { toast(NOTHING_TO_CONFIRM_WITH); resolve(false); return; }
+    f.classList.add('m-form');
+    s = openSheet({ title: 'Confirm it’s you', sub: target ? 'Use what you will sign in with from now on.' : 'This change needs a recent sign-in.', content: f, onClose: () => resolve(ok) });
+    f.querySelector('input, button')?.focus();
   });
 }
 
