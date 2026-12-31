@@ -46,6 +46,9 @@ export function mount(node, title) {
   if (title) document.title = `${title} · DriveLoom`;
   main.focus({ preventScroll: true });
   window.scrollTo(0, 0);
+  // A view that is waiting for one press (finishing a sign-in switch) asks to start there.
+  const wanted = main.querySelector('[data-autofocus]');
+  if (wanted) { wanted.scrollIntoView({ block: 'center' }); wanted.focus({ preventScroll: true }); }
 }
 
 let toastTimer;
@@ -91,11 +94,12 @@ export function field(label, input, hint) {
 export const select = (name, options, value, attrs = {}) =>
   h('select', { name, ...attrs }, options.map(([v, label]) => h('option', { value: v, selected: v === value }, label)));
 
-/** Modal confirmation; resolves true when confirmed. */
-export function confirmDialog(message, confirmLabel = 'Confirm', danger = true, cancelLabel = 'Cancel') {
+/** Modal confirmation; resolves true when confirmed. `detail` is the small print under a short question. */
+export function confirmDialog(message, confirmLabel = 'Confirm', danger = true, cancelLabel = 'Cancel', detail) {
   return new Promise((resolve) => {
     const d = h('dialog', {},
       h('p', {}, message),
+      detail ? h('p', {}, detail) : null,
       h('div', { class: 'row' },
         h('button', { class: danger ? 'danger' : '', onclick: () => { d.close(); resolve(true); } }, confirmLabel),
         h('button', { class: 'secondary', onclick: () => { d.close(); resolve(false); } }, cancelLabel)));

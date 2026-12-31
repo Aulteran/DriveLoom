@@ -203,6 +203,15 @@ export function createApp(opts: AppOptions): (req: IncomingMessage, res: ServerR
     console.error(scrubSecrets(`${req.method ?? ''} ${(req.url ?? '').split('?')[0]} failed: ${e.stack ?? e.message}`));
   }
 
+  /** The session the route's auth mode admits, or a 401. */
+  async function sessionFor(mode: AuthMode, cookies: Record<string, string>): Promise<SessionInfo | null> {
+    const token = cookies[SESSION_COOKIE];
+    const session = mode !== 'none' && token ? await opts.authenticator.resolveSession(token) : null;
+    if (mode === 'required' && (!session || session.pending)) throw new HttpProblem(401, 'unauthenticated', 'Authentication required');
+    if (mode === 'pending' && (!session || !session.pending)) throw new HttpProblem(401, 'unauthenticated', 'Authentication required');
+    return mode === 'optional' && session?.pending ? null : session;
+  }
+
   return async (req, res) => {
     let requestId: string | null = null;
     try {
@@ -245,10 +254,7 @@ export function createApp(opts: AppOptions): (req: IncomingMessage, res: ServerR
         key = await opts.apiKeys.authenticate({ token: cred.token, ip, route, params: match.params, requestId: typeof rid === 'string' ? rid : null });
         requestId = key.apiKey.requestId;
       } else {
-        if (mode !== 'none' && cookies[SESSION_COOKIE]) session = await opts.authenticator.resolveSession(cookies[SESSION_COOKIE]!);
-        if (mode === 'required' && (!session || session.pending)) throw new HttpProblem(401, 'unauthenticated', 'Authentication required');
-        if (mode === 'pending' && (!session || !session.pending)) throw new HttpProblem(401, 'unauthenticated', 'Authentication required');
-        if (mode === 'optional' && session?.pending) session = null;
+        session = await sessionFor(mode, cookies);
 
         // Session-bound anti-forgery token for every unsafe request made with a session. A bearer request has no session and is not subject to it.
         if (UNSAFE.has(method) && session && mode !== 'none') {
@@ -258,6 +264,8 @@ export function createApp(opts: AppOptions): (req: IncomingMessage, res: ServerR
       }
 
       const body = UNSAFE.has(method) ? await readBody(req, route.maxBodyBytes ?? max, route.rawBody) : undefined;
+      // A slow upload must not outlive a revocation or demotion: judge the session as it is once the body has arrived.
+      if (session && UNSAFE.has(method)) session = await sessionFor(mode, cookies);
       const result = await route.handler({
         ctx: { principal: key ?? session?.principal ?? null },
         session,

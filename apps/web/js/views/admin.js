@@ -6,6 +6,7 @@ import { date, dateTime } from '../format.js';
 import { withFreshSignIn } from './settings.js';
 import { unitFields } from '../units.js';
 import { icon } from '../icons.js';
+import { modeLabel, signInButtonText } from '../sign-in.js';
 
 export const SECTIONS = [['users', 'Accounts', 'users'], ['invites', 'Invitations', 'mail'], ['units', 'Default units', 'sliders'], ['modules', 'Modules', 'sliders'], ['apikeys', 'API keys', 'key'], ['email', 'Email', 'mail'], ['signin', 'Single sign-on', 'key'], ['audit', 'Audit log', 'list']];
 
@@ -16,7 +17,16 @@ const act = (label, fn, cls = 'secondary') => h('button', { class: cls, onclick:
 } }, label);
 
 /** The message for a failed administration request. */
-export const adminError = (err) => (err.code === 'last_admin' ? 'The instance must keep an active administrator.' : err.message);
+export const adminError = (err) => (err.code === 'last_admin' ? 'The instance must keep an active administrator.'
+  : err.code === 'sign_in_mode_unchanged' ? 'This account already allows every sign-in method.' : err.message);
+
+/** What a reset does, said before it is done. */
+export const resetModeText = () => `They are signed out everywhere and can use a password again. No password is set for them.${state.instance?.email_recovery ? '' : ' This server sends no email, so without a passkey or linked identity they need an operator to set a password from the command line.'}`;
+
+/** Registration as the invitation screen words it. */
+export const registrationText = () => (state.instance.registration === 'open' ? 'Registration is open on this instance, so anyone can sign up. Invitations matter when it is closed.'
+  : state.instance.registration === 'oidc' ? 'New accounts are created through your identity provider or an invitation.'
+    : 'Registration is closed. Only people with an invitation can create an account.');
 
 async function users() {
   const { items } = await get('/v1/admin/users');
@@ -24,7 +34,7 @@ async function users() {
   return h('section', { class: 'panel' },
     h('h2', {}, 'Accounts'),
     h('div', { class: 'table-wrap' }, h('table', {},
-      h('thead', {}, h('tr', {}, h('th', {}, 'Account'), h('th', { class: 'hide-sm' }, 'Joined'), h('th', { class: 'num hide-sm' }, 'Vehicles owned'), h('th', {}, 'Role'), h('th', {}, 'Status'))),
+      h('thead', {}, h('tr', {}, h('th', {}, 'Account'), h('th', { class: 'hide-sm' }, 'Joined'), h('th', { class: 'num hide-sm' }, 'Vehicles owned'), h('th', {}, 'Role'), h('th', {}, 'Status'), h('th', {}, 'Sign-in'))),
       h('tbody', {}, items.map((u) => h('tr', {},
         h('td', {}, h('strong', {}, u.displayName || u.email), u.displayName ? h('div', { class: 'small muted' }, u.email) : null),
         h('td', { class: 'hide-sm' }, date(u.createdAt)),
@@ -32,18 +42,25 @@ async function users() {
         h('td', {}, u.id === me ? 'Administrator (you)' : select('role', [['user', 'User'], ['admin', 'Administrator']], u.instanceRole, {
           'aria-label': `Role of ${u.email}`,
           onchange: async (e) => {
-            try { await put(`/v1/admin/users/${u.id}/role`, { role: e.target.value }); toast('Role changed.'); } catch (err) { toast(err.message); }
+            const role = e.target.value;
+            try { await withFreshSignIn(() => put(`/v1/admin/users/${u.id}/role`, { role })); toast('Role changed.'); } catch (err) { toast(err.message); }
             render();
           },
         })),
-        h('td', {}, h('span', { class: `badge ${u.status === 'active' ? '' : 'warn'}` }, u.status === 'active' ? 'Active' : 'Disabled'), ' ',
+        h('td', { class: 'si-status' }, h('span', { class: `badge ${u.status === 'active' ? '' : 'warn'}` }, u.status === 'active' ? 'Active' : 'Disabled'), ' ',
           u.id === me ? null : u.status === 'active'
             ? act('Disable', async () => {
               if (!(await confirmDialog(`Disable ${u.email}? They are signed out everywhere and cannot sign in until re-enabled.`, 'Disable'))) return false;
-              await put(`/v1/admin/users/${u.id}/status`, { status: 'disabled' });
+              await withFreshSignIn(() => put(`/v1/admin/users/${u.id}/status`, { status: 'disabled' }));
               return 'Account disabled.';
             })
-            : act('Enable', async () => { await put(`/v1/admin/users/${u.id}/status`, { status: 'active' }); return 'Account enabled.'; }))))))),
+            : act('Enable', async () => { await withFreshSignIn(() => put(`/v1/admin/users/${u.id}/status`, { status: 'active' })); return 'Account enabled.'; })),
+        h('td', { class: 'si-cell' }, h('div', { class: 'small' }, modeLabel(u.signInMode)),
+          u.id === me || u.signInMode === 'any' ? null : act('Reset sign-in method', async () => {
+            if (!(await confirmDialog(`Reset the sign-in method for ${u.email}?`, 'Reset', true, 'Cancel', resetModeText()))) return false;
+            await withFreshSignIn(() => post(`/v1/admin/users/${u.id}/sign-in-mode/reset`));
+            return 'Sign-in method reset.';
+          }))))))),
     h('p', { class: 'small muted' }, 'Passwords are never visible here. An operator can reset one from the server command line; see the deployment guide.'));
 }
 
@@ -71,7 +88,7 @@ async function invites() {
   let table = inviteTable(items);
   return h('div', {},
     h('section', { class: 'panel' }, h('h2', {}, 'Invite someone'),
-      h('p', { class: 'muted' }, state.instance.registration === 'open' ? 'Registration is open on this instance, so anyone can sign up. Invitations matter when it is closed.' : 'Registration is closed. Only people with an invitation can create an account.'),
+      h('p', { class: 'muted' }, registrationText()),
       create, shown),
     h('section', { class: 'panel' }, h('h2', {}, 'Invitations'), table));
 }
@@ -197,6 +214,8 @@ export function smtpBody(v) {
 export function oidcBody(v) {
   const body = { enabled: !!v.enabled, issuer: v.issuer.trim(), clientId: v.clientId.trim() };
   if (v.clientSecret) body.clientSecret = v.clientSecret;
+  // Absent when the environment sets it: that field is disabled and not sent.
+  if (v.buttonText !== undefined) body.buttonText = v.buttonText.trim() || null;
   return body;
 }
 
@@ -253,6 +272,7 @@ async function signin() {
   if (c.source === 'env') {
     return h('section', { class: 'panel' }, ...head, envNotice('Single sign-on', 'DRIVELOOM_OIDC_ISSUER, DRIVELOOM_OIDC_CLIENT_ID and DRIVELOOM_OIDC_CLIENT_SECRET'),
       h('p', {}, 'Provider: ', h('code', {}, c.issuer), h('br'), 'Client ID: ', h('code', {}, c.clientId)), redirect,
+      h('p', {}, 'Sign-in button label: ', h('strong', {}, c.buttonText || signInButtonText({}))),
       h('p', { class: 'row' }, probe('Check the provider', '/v1/admin/settings/oidc/test', (r) => `Provider reachable: ${r.issuer}`)));
   }
   return form({ class: 'panel' }, [
@@ -264,6 +284,7 @@ async function signin() {
     h('div', { class: 'grid' },
       field('Client ID', h('input', { name: 'clientId', value: c.clientId, required: true, maxlength: 255, autocomplete: 'off' })),
       field('Client secret', h('input', { name: 'clientSecret', type: 'password', autocomplete: 'new-password', maxlength: 1024, required: !c.hasClientSecret, placeholder: c.hasClientSecret ? 'Saved. Leave blank to keep it.' : '' }))),
+    buttonTextField(c),
     h('div', { class: 'row' },
       h('button', { type: 'submit' }, 'Save sign-on settings'),
       c.configured && c.enabled ? probe('Check the provider', '/v1/admin/settings/oidc/test', (r) => `Provider reachable: ${r.issuer}`) : null,
@@ -276,6 +297,11 @@ async function signin() {
     return 'Sign-on settings saved.';
   });
 }
+
+/** The sign-on button's label, read-only when the environment sets it. */
+export const buttonTextField = (c) => field('Sign-in button label',
+  h('input', { name: 'buttonText', value: c.buttonText ?? '', maxlength: 60, autocomplete: 'off', disabled: !!c.buttonTextFromEnv, placeholder: 'Sign in with your identity provider' }),
+  c.buttonTextFromEnv ? 'Set on the server by DRIVELOOM_OIDC_BUTTON_TEXT.' : 'Shown on the sign-in screen, for example “Sign in with Pocket ID”. Leave blank for the default.');
 
 export async function adminView(section, query) {
   if (state.account?.instanceRole !== 'admin') return h('div', { class: 'panel empty' }, h('h1', {}, 'Administrators only'), h('p', {}, h('a', { href: '#/' }, 'Back to your dashboard')));

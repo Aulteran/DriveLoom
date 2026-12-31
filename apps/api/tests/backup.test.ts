@@ -250,3 +250,28 @@ test('upgrade: a backup from an older schema restores and is migrated forward', 
     assert.equal((await target.client.query('SELECT count(*)::int AS n FROM fill_ups')).rows[0].n, 0);
   } finally { await target.drop(); await old.drop(); }
 }));
+
+test('sign-in modes: a backup from before 0021 restores as any; a newer one keeps the mode', { skip }, () => withDir(async (dir) => {
+  const old = await emptyDb(), target = await emptyDb(), copy = await emptyDb();
+  const open = (url: string) => new pg.Pool({ connectionString: url, max: 2 });
+  try {
+    const partial = path.join(dir, 'migrations');
+    await cp(MIGRATIONS_DIR, partial, { recursive: true });
+    for (const name of await readdir(partial)) if (Number(name.slice(0, 4)) > 20) await rm(path.join(partial, name));
+    await migrate(old.client, partial);
+    const user = uuidv7();
+    await old.client.query('INSERT INTO instance_meta (instance_id) VALUES ($1)', [uuidv7()]);
+    await old.client.query("INSERT INTO users (id, email) VALUES ($1, 'old@example.test')", [user]);
+    const file = path.join(dir, 'old.dlbackup'), newer = path.join(dir, 'new.dlbackup');
+    let pool = open(old.url);
+    try { assert.equal((await createBackup(pool, file)).schemaVersion, 20); } finally { await pool.end(); }
+    await restoreBackup(target.client, file);
+    assert.equal((await target.client.query('SELECT sign_in_mode FROM users')).rows[0].sign_in_mode, 'any');
+
+    await target.client.query("UPDATE users SET sign_in_mode = 'passkey_or_oidc'");
+    pool = open(target.url);
+    try { await createBackup(pool, newer); } finally { await pool.end(); }
+    await restoreBackup(copy.client, newer);
+    assert.equal((await copy.client.query('SELECT sign_in_mode FROM users')).rows[0].sign_in_mode, 'passkey_or_oidc');
+  } finally { await copy.drop(); await target.drop(); await old.drop(); }
+}));

@@ -46,7 +46,7 @@ DriveLoom is a self-hosted fuel and service tracker. Its API is the one the web 
 
 ### Versioning and the served contract
 
-- `GET /v1/version` returns `{ "server": "...", "api": "0.11.0", "schema": 20, "commit": null, "build_date": null }`. `api` is the contract version, `info.version` of the OpenAPI document, which is semantic versioning (`MAJOR.MINOR.PATCH`). A client can read it at start-up and refuse to run against a server it does not know.
+- `GET /v1/version` returns `{ "server": "...", "api": "0.11.0", "schema": 21, "commit": null, "build_date": null }`. `api` is the contract version, `info.version` of the OpenAPI document, which is semantic versioning (`MAJOR.MINOR.PATCH`). A client can read it at start-up and refuse to run against a server it does not know.
 - Every instance serves, without authentication and outside `/v1`:
 
   | Path | What |
@@ -84,7 +84,8 @@ If a second factor is enrolled the state is `mfa_required` and the sign-in is co
 
 - Every `POST`, `PUT`, `PATCH` and `DELETE` made with a session must send `X-CSRF-Token: <csrf_token>`, otherwise `403 csrf_failed`.
 - If a request carries an `Origin` header (browsers always send one on unsafe requests) it must equal the instance's public origin, otherwise `403 csrf_failed`. This check applies to bearer requests too: `curl` and most HTTP libraries send no `Origin`, which is fine.
-- **Recent sign-in ("fresh authentication").** Sensitive operations, including creating, rotating and broadening an API key, need a sign-in or `POST /v1/auth/reauth` (password or authenticator code) within the last 10 minutes. Otherwise they answer `403 reauth_required`.
+- **Recent sign-in ("fresh authentication").** Sensitive operations, including creating, rotating and broadening an API key, need a sign-in or a re-authentication within the last 10 minutes: `POST /v1/auth/reauth` (password or authenticator code), the passkey routes under `/v1/auth/reauth/passkey`, or `POST /v1/auth/oidc/start` with `{"mode":"reauth"}`. Otherwise they answer `403 reauth_required`.
+- **Sign-in modes.** Each account has a `signInMode`: `any` (password, passkey or identity provider), `passkey`, `oidc` or `passkey_or_oidc`. The last three are passwordless: password sign-in, password re-authentication, email recovery and second factors are refused, and `PUT /v1/auth/password` answers `409 password_not_allowed`. The owner switches with `PUT /v1/auth/sign-in-mode`, after re-authenticating with the credential that will remain. If they are locked out, an administrator (`POST /v1/admin/users/{userId}/sign-in-mode/reset`) or the operator (`node scripts/auth-admin.ts reset-mode <email>`) sets it back to `any`. API keys are not affected by the mode. Restoring a backup restores the modes and password hashes it holds, including older ones.
 
 The session endpoints are listed in [Session-only endpoints](#59-session-only-endpoints). You need a session to create API keys; there is no way to bootstrap a key with another key.
 
@@ -257,6 +258,7 @@ A key is `dlk_` followed by 43 URL-safe base64 characters (32 random bytes, 256 
 | Ordinary password change; adding or removing a passkey or authenticator | Kept |
 | Account recovery by email (`POST /v1/auth/recovery/complete`) | **All active keys revoked** |
 | Operator password reset (`node scripts/auth-admin.ts reset-password`) | **All active keys revoked** |
+| Changing the sign-in mode, or an administrator or `reset-mode` resetting it | Kept. Revoke them yourself after a suspected compromise. |
 | An administrator disables your account | **All active keys revoked**; enabling the account again does **not** reactivate them |
 | You delete your account | Keys deleted; their history keeps only ids and timestamps |
 | You use *revoke all* (`POST /v1/auth/api-keys/revoke-all`) | **All active keys revoked** |
@@ -463,7 +465,7 @@ Liveness and database readiness. No authentication. `200 { "status": "ok", "data
 Server, API and schema versions. No authentication.
 
 ```json
-{ "server": "0.0.0", "api": "0.11.0", "schema": 20, "commit": null, "build_date": null }
+{ "server": "0.0.0", "api": "0.11.0", "schema": 21, "commit": null, "build_date": null }
 ```
 
 `api` is the contract version (`info.version` of the OpenAPI document), `server` the release, `schema` the latest applied database migration. `commit` and `build_date` identify the build of the published image (the Docker build arguments `DRIVELOOM_BUILD_COMMIT` and `DRIVELOOM_BUILD_DATE`); both are `null` on a development build.
@@ -950,6 +952,9 @@ None of these can be called with an API key (`403 api_key_not_allowed`). They ar
 | `POST /v1/auth/logout` | Revoke the current session |
 | `GET /v1/auth/session` | Current account, credentials and CSRF token |
 | `POST /v1/auth/reauth` | Refresh recent-authentication status with password or authenticator code |
+| `POST /v1/auth/reauth/passkey/options` | WebAuthn request options to re-authenticate |
+| `POST /v1/auth/reauth/passkey/verify` | Re-authenticate with one of your passkeys |
+| `PUT /v1/auth/sign-in-mode` | Choose the sign-in methods the account allows. Body `{ "mode": "passkey" }`; returns `signInMode`, `passwordRemoved`, `sessionsRevoked`. |
 | `GET /v1/auth/instance` | Public sign-in options of this instance (no auth) |
 | `PATCH /v1/auth/account` | Change the display name |
 | `DELETE /v1/auth/account` | Delete the account (recent sign-in; revokes and deletes the account's keys) |
@@ -968,7 +973,7 @@ None of these can be called with an API key (`403 api_key_not_allowed`). They ar
 | `DELETE /v1/auth/passkeys/{id}` | Remove a passkey |
 | `POST /v1/auth/passkeys/login/options` | WebAuthn request options for sign-in (no auth) |
 | `POST /v1/auth/passkeys/login/verify` | Sign in with a passkey (no auth) |
-| `POST /v1/auth/oidc/start` | Begin OpenID Connect sign-in or linking |
+| `POST /v1/auth/oidc/start` | Begin OpenID Connect sign-in, linking or re-authentication |
 | `GET /v1/auth/oidc/callback` | OpenID Connect redirect target |
 | `DELETE /v1/auth/oidc/identities/{id}` | Unlink an OpenID Connect identity |
 
@@ -1005,6 +1010,7 @@ All need an administrator session. Changes to security-sensitive settings also n
 | `GET /v1/admin/users` | Accounts on this instance |
 | `PUT /v1/admin/users/{userId}/status` | Disable or re-enable an account (disabling revokes its sessions and API keys) |
 | `PUT /v1/admin/users/{userId}/role` | Promote to or demote from administrator |
+| `POST /v1/admin/users/{userId}/sign-in-mode/reset` | Set a passwordless account back to `any` and sign it out everywhere; no password is set |
 | `GET /v1/admin/invites` | Invitations (tokens are never listed) |
 | `POST /v1/admin/invites` | Create an invitation; the token is returned once |
 | `DELETE /v1/admin/invites/{inviteId}` | Revoke an unused invitation |
@@ -1339,7 +1345,7 @@ An unknown path is `404 not_found`; a known path with the wrong method is `405 m
 | 429 | `too_many_requests` | Too many pending friend requests |
 | 500 | `internal_error` | Unexpected server error |
 
-**Sign-in, account and administration** (session endpoints, listed for completeness): `invalid_credentials`, `invalid_code`, `email_not_verified`, `registration_closed`, `setup_token_required`, `password_login_disabled`, `oidc_email_unverified`, `oidc_denied`, `oidc_failed`, `oidc_state_invalid`, `passkey_invalid`, `passkey_exists`, `totp_exists`, `email_taken`, `last_admin`, `last_credential`, `owns_vehicles`, `cannot_change_self`, `managed_by_environment`, `email_features_enabled`, `oidc_already_linked`, `oidc_identities_in_use`, `oidc_link_required`, `smtp_not_configured`, `email_not_configured` (501), `settings_unavailable` (501), `email_unavailable` (503), `smtp_test_failed` (502), `oidc_test_failed` (502).
+**Sign-in, account and administration** (session endpoints, listed for completeness): `invalid_credentials`, `invalid_code`, `email_not_verified`, `registration_closed`, `setup_token_required`, `password_login_disabled`, `oidc_email_unverified`, `oidc_denied`, `oidc_failed`, `oidc_state_invalid`, `passkey_invalid`, `passkey_exists`, `totp_exists`, `email_taken`, `last_admin`, `last_credential`, `owns_vehicles`, `cannot_change_self`, `managed_by_environment`, `email_features_enabled`, `oidc_already_linked`, `oidc_identities_in_use`, `oidc_link_required`, `smtp_not_configured`, `email_not_configured` (501), `settings_unavailable` (501), `email_unavailable` (503), `smtp_test_failed` (502), `oidc_test_failed` (502), `sign_in_method_not_allowed` (403), `password_not_allowed` (409), `credential_required` (409), `sign_in_mode_unchanged` (409), `oidc_reauth_failed` (403).
 
 ---
 

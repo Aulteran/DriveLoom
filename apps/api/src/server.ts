@@ -6,7 +6,8 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { migrate } from './migrate.ts';
-import { configFromEnv, oidcFromEnv, secretKeyFromEnv, smtpFromEnv } from './auth/config.ts';
+import { configFromEnv, oidcButtonTextFromEnv, oidcFromEnv, secretKeyFromEnv, smtpFromEnv } from './auth/config.ts';
+import { dummyHash } from './auth/crypto.ts';
 import { Integrations } from './admin/integrations.ts';
 import type { AuthContext } from './auth/context.ts';
 import { createApplication, SERVER_VERSION } from './application.ts';
@@ -19,7 +20,7 @@ pool.on('error', (e) => console.error('idle database client error', e.message));
 const origin = env['DRIVELOOM_PUBLIC_ORIGIN'];
 if (!origin) throw new Error('DRIVELOOM_PUBLIC_ORIGIN is required');
 // SMTP and OIDC come from the environment when set, otherwise from the administrator's saved settings.
-const integrations = new Integrations(pool, secretKeyFromEnv(env), origin, { smtp: smtpFromEnv(env), oidc: oidcFromEnv(env, origin) });
+const integrations = new Integrations(pool, secretKeyFromEnv(env), origin, { smtp: smtpFromEnv(env), oidc: oidcFromEnv(env, origin), oidcButtonText: oidcButtonTextFromEnv(env) });
 
 let config!: ReturnType<typeof configFromEnv>;
 // The database may still be starting (compose): retry the first connection for a while.
@@ -37,10 +38,12 @@ try {
   await c.query('INSERT INTO instance_meta (instance_id) SELECT gen_random_uuid() WHERE NOT EXISTS (SELECT 1 FROM instance_meta)');
   await integrations.load();
   config = configFromEnv(env, !!integrations.mailer, !!integrations.oidc);
+  if (config.registration === 'oidc' && !integrations.oidc) console.warn('WARNING: DRIVELOOM_REGISTRATION=oidc but no identity provider is configured, so registration behaves as closed.');
   const users = (await c.query('SELECT 1 FROM users LIMIT 1')).rowCount;
   if (!users && !config.setupToken) console.warn('WARNING: no account exists yet. The first registration becomes the administrator. Register now, or set DRIVELOOM_SETUP_TOKEN if this instance is reachable by others.');
 } finally { c.release(); }
 
+await dummyHash(); // made now, so the first sign-in for an unknown address costs the same as any other
 const ctx: AuthContext = { db: pool, config, integrations, get mailer() { return integrations.mailer; }, get oidc() { return integrations.oidc; }, now: () => new Date() };
 const defaultWeb = fileURLToPath(new URL('../../web/', import.meta.url));
 const webDir = env['DRIVELOOM_WEB_DIR'] ?? (existsSync(defaultWeb) ? defaultWeb : null);
