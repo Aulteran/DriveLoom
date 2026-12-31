@@ -339,6 +339,8 @@ test('profile pictures in the browser', { skip, timeout: 420_000 }, async (t: Te
           await shot(p, `${v.name}-friends`);
 
           await p.goto(`${base}/#/vehicles/${vehicle.id}/members`);
+          // The friends page stays up until this one has loaded, and Frank is on both.
+          await (v.phone ? p.getByRole('list', { name: 'Members' }) : p.getByRole('columnheader', { name: 'Member' })).waitFor();
           await loaded(entry('Frank Miller').locator('img'));
           assert.equal(await entry('Nora Jones').locator('img').count(), 0);
           assert.deepEqual(await size(entry('Frank Miller')), px(36));
