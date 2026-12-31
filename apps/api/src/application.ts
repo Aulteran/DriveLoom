@@ -32,7 +32,7 @@ import { portabilityRoutes } from './portability/routes.ts';
 import { staticFiles } from './http/static.ts';
 import { isOpenApiPath, openApiHandler } from './http/openapi-docs.ts';
 import { withKeyPolicies } from './auth/api-key-route-policies.ts';
-import { API_VERSION } from './version.ts';
+import { API_VERSION, buildInfo } from './version.ts';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
 export const SERVER_VERSION = pkg.version;
@@ -42,7 +42,7 @@ export function systemRoutes(pool: pg.Pool): Route[] {
     { method: 'GET', path: '/v1/health', auth: 'none', handler: async () => { await pool.query('SELECT 1'); return { status: 200, body: { status: 'ok', database: 'ok' } }; } },
     { method: 'GET', path: '/v1/version', auth: 'none', handler: async () => {
       const { rows } = await pool.query<{ v: number | null }>('SELECT max(version) AS v FROM schema_migrations');
-      return { status: 200, body: { server: SERVER_VERSION, api: API_VERSION, schema: rows[0]!.v ?? 0 } };
+      return { status: 200, body: { server: SERVER_VERSION, api: API_VERSION, schema: rows[0]!.v ?? 0, ...buildInfo(process.env) } };
     } },
   ];
 }
