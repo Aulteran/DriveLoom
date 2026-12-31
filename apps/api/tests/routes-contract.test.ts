@@ -12,6 +12,7 @@ import { maintenanceRoutes } from '../src/service/maintenance-routes.ts';
 import { attachmentRoutes } from '../src/service/attachments.ts';
 import { notificationRoutes } from '../src/service/notification-settings.ts';
 import { imageRoutes } from '../src/vehicles/images.ts';
+import { avatarRoutes } from '../src/avatars/routes.ts';
 import { portabilityRoutes } from '../src/portability/routes.ts';
 import { adminRoutes } from '../src/admin/routes.ts';
 import { friendRoutes } from '../src/friends/routes.ts';
@@ -24,7 +25,7 @@ const key = (m: string, p: string) => `${m.toUpperCase()} ${p.replace(/:(\w+)/g,
 import { systemRoutes } from '../src/application.ts';
 import { meRoutes } from '../src/auth/me-routes.ts';
 export const moduleRoutes: Route[] = [...systemRoutes({} as never), ...vehicleRoutes({} as never), ...fuelRoutes({} as never), ...serviceRoutes({} as never), ...attachmentRoutes({} as never), ...maintenanceRoutes({} as never), ...notificationRoutes({} as never), ...preferenceRoutes({} as never), ...vehiclePrefRoutes({} as never), ...friendRoutes({} as never),
-  ...imageRoutes({} as never, {} as never), ...portabilityRoutes({} as never), ...adminRoutes({} as never), ...meRoutes({} as never)];
+  ...imageRoutes({} as never, {} as never), ...avatarRoutes({} as never).filter((r) => !r.path.startsWith('/v1/auth/')), ...portabilityRoutes({} as never), ...adminRoutes({} as never), ...meRoutes({} as never)];
 const SYSTEM = new Set<string>();
 
 test('module routes and the OpenAPI document agree', () => {

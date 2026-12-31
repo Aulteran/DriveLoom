@@ -9,6 +9,7 @@ import { economyChart, barChart } from './chart.js';
 import { currencyOptions, pageHead } from './vehicles.js';
 import { icon } from '../icons.js';
 import { serviceTab } from './service.js';
+import { personCell } from '../avatar.js';
 
 const SECTIONS = { overview: 'Dashboard', log: 'Fuel log', service: 'Service', members: 'Members', data: 'Import & export', settings: 'Vehicle settings' };
 
@@ -256,7 +257,7 @@ async function membersTab(v) {
   const me = state.account.id;
   const owner = v.role === 'owner';
   const rows = items.map((m) => h('tr', {},
-    h('td', {}, m.displayName || m.email, m.userId === me ? ' (you)' : '', h('div', { class: 'small muted' }, m.email)),
+    h('td', {}, personCell(m.displayName || m.email, m.userId, m.avatarVersion, m.displayName || m.email, m.userId === me ? ' (you)' : '', h('div', { class: 'small muted' }, m.email))),
     h('td', {}, owner && m.role !== 'owner'
       ? select('role', GRANTABLE_ROLES, m.role, { 'aria-label': `Role for ${m.email}`, style: 'width:auto', onchange: async (e) => { await put(`/v1/vehicles/${v.id}/members/${m.userId}`, { role: e.target.value }); toast('Role changed.'); } })
       : ROLE[m.role]),

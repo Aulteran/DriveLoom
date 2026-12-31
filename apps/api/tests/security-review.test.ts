@@ -48,6 +48,21 @@ test('JPEG: EXIF, XMP and comments are removed, orientation is kept, image data 
   assert.ok(stripImageMetadata(clean, 'image/jpeg')!.equals(clean));
 });
 
+test('JPEG: nothing hides after the first scan or after the end of the image', () => {
+  const comment = jpegSegment(0xfe, Buffer.from('taken at home', 'latin1'));
+  // Scan data with a stuffed 0xFF and a restart marker, then a second scan, as in a progressive file.
+  const scan = Buffer.concat([jpegSegment(0xda, Buffer.alloc(10)), Buffer.from([1, 0xff, 0x00, 2, 0xff, 0xd0, 3])]);
+  const clean = Buffer.concat([Buffer.from([0xff, 0xd8]), JFIF, scan, jpegSegment(0xc4, Buffer.alloc(20)), scan, Buffer.from([0xff, 0xd9])]);
+  assert.ok(stripImageMetadata(clean, 'image/jpeg')!.equals(clean), 'both scans kept byte for byte');
+  // A comment and EXIF between the scans, and an appended image and video after the end.
+  const between = clean.length - scan.length - 2;
+  const dirty = Buffer.concat([clean.subarray(0, between), comment, exif(1), clean.subarray(between), jpeg(exif(6, 'SECOND-GPS')), Buffer.from('ftypmp42 motion-video GPS', 'latin1')]);
+  assert.ok(stripImageMetadata(dirty, 'image/jpeg')!.equals(clean));
+  // A file cut off inside its scan is kept as far as it goes.
+  const cut = clean.subarray(0, clean.length - 2);
+  assert.ok(stripImageMetadata(cut, 'image/jpeg')!.equals(cut));
+});
+
 test('PNG and WebP: text and EXIF chunks are removed', () => {
   const p = png(pngChunk('tEXt', Buffer.from('Comment\0secret', 'latin1')), pngChunk('eXIf', Buffer.from('MM\0*GPS', 'latin1')), pngChunk('iTXt', Buffer.from('XML:com.adobe.xmp\0\0\0\0\0GPS', 'latin1')));
   const po = stripImageMetadata(p, 'image/png')!;

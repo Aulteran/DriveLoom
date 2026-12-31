@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DriveLoom API
-  version: 0.11.0
+  version: 0.12.0
   summary: Versioned contract for the self-hosted DriveLoom API.
   description: >
     Contract for the self-hosted DriveLoom API under a compatibility policy. Authenticated requests
@@ -270,6 +270,57 @@ paths:
                   signInMode: { $ref: '#/components/schemas/SignInMode' }
                   passwordRemoved: { type: boolean }
                   sessionsRevoked: { type: integer }
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/auth/avatar:
+    put:
+      operationId: setAvatarSource
+      tags: [auth]
+      summary: 'Choose initials, Gravatar or your sign-in provider''s picture'
+      description: 'Session only. `none` deletes any stored picture at once, never contacts another server and is not rate limited. `gravatar` and `provider` fetch the picture now; when that fails nothing changes (`502 avatar_fetch_failed`). Choosing the current source again refreshes it. Fetched pictures are checked again daily, and the provider''s also at every sign-in with it. `gravatar` sends a SHA-256 hash of the account email to Gravatar; nothing is sent unless it is chosen. 10 fetching changes per 10 minutes.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source]
+              additionalProperties: false
+              properties:
+                source: { type: string, enum: [none, gravatar, provider] }
+      responses:
+        '200':
+          description: The choice in force. `version` is null when the source has no picture for you.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AvatarSettings' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502': { $ref: '#/components/responses/Problem' }
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/auth/avatar/image:
+    put:
+      operationId: uploadAvatar
+      tags: [auth]
+      summary: 'Upload your profile picture'
+      description: 'Session only. JPEG, PNG or WebP up to 5 MiB and 2048 pixels on each side; the type is taken from the content and metadata is removed. 30 per hour.'
+      requestBody:
+        required: true
+        content:
+          image/jpeg: { schema: { type: string, format: binary } }
+          image/png: { schema: { type: string, format: binary } }
+          image/webp: { schema: { type: string, format: binary } }
+      responses:
+        '200':
+          description: Stored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AvatarSettings' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '415': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
         default:
           $ref: '#/components/responses/Problem'
   /v1/auth/instance:
@@ -2396,6 +2447,26 @@ paths:
         '409': { $ref: '#/components/responses/Problem' }
         '413': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+  /v1/users/{userId}/avatar:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    get:
+      operationId: getUserAvatar
+      tags: [auth]
+      summary: 'A person''s profile picture'
+      description: 'Session only. Visible to the person, instance administrators, accepted friends and people who share a vehicle with them. No picture, no permission and no such person all answer the same `404 avatar_not_found`. With `?v=<version>` the response may be cached privately for a day.'
+      parameters:
+        - { name: v, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: Image bytes.
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
   /v1/admin/users:
     get:
       operationId: adminListUsers
@@ -2940,6 +3011,7 @@ components:
         createdAt: { $ref: '#/components/schemas/Timestamp' }
         displayName: { type: string }
         email: { type: string, format: email }
+        avatarVersion: { type: [string, 'null'], description: 'Changes whenever the picture changes; null without a picture you may see (always for API keys).' }
     RegisterRequest:
       type: object
       required: [email, password]
@@ -3087,6 +3159,15 @@ components:
         instanceRole: { type: string, enum: [admin, user] }
         emailVerified: { type: boolean }
         credentials: { type: object, description: Which sign-in methods are set up (password, totp, passkeys, oidc). }
+        avatar: { $ref: '#/components/schemas/AvatarSettings' }
+    AvatarSettings:
+      type: object
+      required: [source, version, providerAvailable, checkedAt]
+      properties:
+        source: { type: string, enum: [none, upload, gravatar, provider] }
+        version: { type: [string, 'null'], description: Null when no picture is stored. }
+        providerAvailable: { type: boolean, description: Whether your sign-in provider has supplied a picture. }
+        checkedAt: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }], description: When a Gravatar or provider picture was last checked. }
     SessionList:
       type: object
       required: [sessions]
@@ -4082,6 +4163,7 @@ components:
         email: { type: string, format: email }
         since: { $ref: '#/components/schemas/Timestamp' }
         requestedAt: { $ref: '#/components/schemas/Timestamp' }
+        avatarVersion: { type: [string, 'null'], description: 'Changes whenever the picture changes; null without a picture you may see (always for API keys).' }
     FriendList:
       type: object
       required: [friends, incoming, outgoing]
@@ -4250,6 +4332,7 @@ components:
         status: { type: string, enum: [active, disabled] }
         createdAt: { $ref: '#/components/schemas/Timestamp' }
         ownedVehicleCount: { type: integer }
+        avatarVersion: { type: [string, 'null'], description: 'Changes whenever the picture changes; null without a picture you may see (always for API keys).' }
     Invite:
       type: object
       required: [id, email, createdAt, expiresAt, usedAt]

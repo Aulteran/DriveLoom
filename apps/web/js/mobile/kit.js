@@ -7,6 +7,7 @@ import { icon } from '../icons.js';
 import { reauthForm, reloadAccount, NOTHING_TO_CONFIRM_WITH } from '../sign-in.js';
 import { withFreshSignIn as fresh } from '../views/settings.js';
 import { openSheet } from './sheet.js';
+import { withPhoto } from '../avatar.js';
 
 export const OFFLINE_SAVE = 'You’re offline. Saving needs a connection; try again when you’re back online.';
 
@@ -51,7 +52,9 @@ export function staticRow({ label, sub, trail, avatar }) {
 }
 
 export const initials = (text) => (text ?? '').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
-export const avatar = (text, tone) => h('span', { class: 'm-avatar', 'aria-hidden': 'true', dataset: tone ? { tone: String(tone) } : undefined }, initials(text));
+/** Initials in a circle; `person` (with userId or id, and avatarVersion) adds their picture. */
+export const avatar = (text, tone, person) => withPhoto(h('span', { class: 'm-avatar', 'aria-hidden': 'true', dataset: tone ? { tone: String(tone) } : undefined }, initials(text)),
+  person?.userId ?? person?.id, person?.avatarVersion);
 export const pill = (text, tone = '') => h('span', { class: `m-status${tone ? ` m-status-${tone}` : ''}` }, text);
 
 /**
