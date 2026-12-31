@@ -1,9 +1,10 @@
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { HttpProblem } from '../src/http/problem.ts';
 import * as acct from '../src/auth/accounts.ts';
 import * as pk from '../src/auth/passkeys.ts';
 import * as oidc from '../src/auth/oidc.ts';
+import { createOidcProvider } from '../src/auth/oidc.ts';
 import { ORIGIN } from './helpers/index.ts';
 import { SoftAuthenticator } from './helpers/webauthn.ts';
 import { harness, meta, PW, principalFor, signUp, type Harness } from './helpers/auth.ts';
@@ -115,6 +116,15 @@ test('OIDC: new verified identity registers; same issuer+subject signs in again'
   h.oidc.claims = { ...h.oidc.claims, issuer: 'https://other-idp.test', email: 'second@example.test' };
   const third = await oidcLogin(h);
   assert.notEqual(third.kind === 'login' && third.signIn.userId, first.kind === 'login' && first.signIn.userId);
+}));
+
+test('OIDC: a provider that is down is reported as unavailable, not as a server error', { skip }, () => using({ registration: 'open' }, async (h) => {
+  const down = createOidcProvider({ issuer: 'https://127.0.0.1:1', clientId: 'c', clientSecret: 's', redirectUri: 'https://driveloom.test/v1/auth/oidc/callback' });
+  const logged = mock.method(console, 'error', () => {});
+  try {
+    assert.equal(await code(oidc.start({ ...h.ctx, oidc: down }, { mode: 'login', principal: null }, meta)), 'oidc_unavailable');
+    assert.equal(logged.mock.callCount(), 1);
+  } finally { logged.mock.restore(); }
 }));
 
 test('OIDC: state is single use, bound to the browser, and must exist', { skip }, () => using({ registration: 'open' }, async (h) => {

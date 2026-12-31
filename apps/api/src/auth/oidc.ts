@@ -69,7 +69,13 @@ export async function start(ctx: AuthContext, input: { mode: Mode; principal: Se
   await ctx.db.query('INSERT INTO auth_challenges (id, kind, key, user_id, data, expires_at) VALUES ($1,$2,$3,$4,$5,$6)',
     [uuidv7(), 'oidc', sha256Hex(state), principal?.userId ?? null,
       { nonce, codeVerifier, mode: input.mode, binding: sha256Hex(binding), setup, units, ...reauth }, new Date(ctx.now().getTime() + TTL)]);
-  return { url: await ctx.oidc.authorizationUrl({ state, nonce, codeVerifier, ...(input.mode === 'reauth' ? { reauth: true } : {}) }), binding };
+  // Discovery happens here on first use, so a provider that is down shows up here. It is tried again on the next request.
+  try {
+    return { url: await ctx.oidc.authorizationUrl({ state, nonce, codeVerifier, ...(input.mode === 'reauth' ? { reauth: true } : {}) }), binding };
+  } catch (e) {
+    console.error(`identity provider unreachable: ${(e as Error).message}`);
+    throw new HttpProblem(503, 'oidc_unavailable', 'The identity provider cannot be reached. Try again shortly');
+  }
 }
 
 export type CallbackResult = { kind: 'linked' } | { kind: 'reauth' } | { kind: 'login'; signIn: SignIn };

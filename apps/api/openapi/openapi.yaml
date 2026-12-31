@@ -682,7 +682,7 @@ paths:
       tags: [auth]
       summary: 'Begin OIDC sign-in, linking or re-authentication'
       security: [ {}, { session: [] } ]
-      description: 'Sets a short-lived `dl_oidc` browser-binding cookie. `mode: link` needs a recently authenticated session; `mode: reauth` needs a session (not a recent one) and asks the provider to sign the user in again (`prompt=login`). On an empty instance with a setup token, send `setup_token`; otherwise the callback refuses to create the first account (`setup_token_required`).'
+      description: 'Sets a short-lived `dl_oidc` browser-binding cookie. `mode: link` needs a recently authenticated session; `mode: reauth` needs a session (not a recent one) and asks the provider to sign the user in again (`prompt=login`). On an empty instance with a setup token, send `setup_token`; otherwise the callback refuses to create the first account (`setup_token_required`). When the provider cannot be reached the answer is 503 `oidc_unavailable`; a later request tries again.'
       requestBody:
         required: true
         content:
