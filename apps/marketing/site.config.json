@@ -2,7 +2,7 @@
   "_note": "Single source of public identity. Name chosen by owner; release gate 0.1 (name collision) remains open until the owner approves launch.",
   "name": "DriveLoom",
   "tagline": "Every mile, accounted for.",
-  "description": "A self-hosted, open-source fuel tracker for the cars you drive and the people you share them with. Pre-release, with an interactive demo.",
+  "description": "A self-hosted, open-source fuel tracker for the cars you drive and the people you share them with. An early project, with an interactive demo.",
   "siteUrl": "https://aulteran.github.io/DriveLoom/",
   "basePath": "/DriveLoom/",
   "followUrl": "https://github.com/Aulteran/DriveLoom",

@@ -225,7 +225,7 @@ main { max-width: var(--wide); margin: 0 auto; padding: 0 20px; }
 .terminal { border-radius: var(--radius); background: var(--term-bg); color: var(--term-text); border: 1px solid rgb(255 255 255 / 10%); box-shadow: var(--shadow-window); overflow: hidden; }
 .terminal-bar { display: flex; gap: 7px; padding: 12px 16px; border-bottom: 1px solid rgb(255 255 255 / 8%); }
 .terminal-bar span { width: 11px; height: 11px; border-radius: 50%; background: rgb(255 255 255 / 18%); }
-.terminal pre { margin: 0; padding: 20px; overflow-x: auto; font: 500 .85rem/1.7 var(--mono); }
+.terminal pre { margin: 0; padding: 20px; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 500 .85rem/1.7 var(--mono); }
 .terminal .c { color: var(--term-muted); }
 
 /* ---------- status ---------- */
@@ -332,6 +332,7 @@ main { max-width: var(--wide); margin: 0 auto; padding: 0 20px; }
 .app .dash > .panel { margin: 0; grid-column: span 6; min-width: 0; }
 .app .dash > .wide { grid-column: span 8; }
 .app .dash > .narrow { grid-column: span 4; }
+.app .dash + p { margin-top: 14px; }
 .app .glance { list-style: none; margin: 0; padding: 0; }
 .app .glance li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
 .app .glance li:first-child { border-top: 0; }
